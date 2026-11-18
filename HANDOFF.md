@@ -1,346 +1,236 @@
-# SGU 选校网站开发交接
+# SGU 换电脑开发交接
 
-更新日期：2026-10-24（北京时间）
-用途：在另一台电脑、另一段 Codex 会话中接续修改现有项目。
+更新日期：2026-11-18（北京时间）。供另一台电脑上的 Codex 接续现有项目。
 
-## 0. 最新有效状态：先读本节
+**先完整克隆 GitHub 仓库，再开始修改。此后每次完成本地修改和验证，都同步到 GitHub `main` 并发布到现有 Railway 服务，核实线上结果。** 不另建网站、仓库或正式数据库。
 
-**2026-10-24最新运行约定：以Railway线上部署和调试为主，不再维护本机服务作为日常入口。正式数据在Supabase；所有修改测试后推送main、核对Railway发布并在线验证。PDF由镜像内Poppler提取，扫描内容使用现有OpenAI模型逐页识别，疑点进入同一个整体核对流程，无须个人电脑在线。下文历史本机启动要求已被本条替代。**
+## 0. 当前状态与接续原则
 
-**2026-10-25资格目录更新：所有学校及项目（含编入）共用三个一级分类。核验线上177个项目后，教育经历84行归并为高中与预科、MEXT课程、副学士、大学学习与学位4组，课程资格22行归并为8种常用资格及2种确有区别的原文类型。新资料先匹配标准类型；未识别表述收在统一的待归类组，不再每份文件新增一排主表字段。每条路径的原始名称、AND条件、来源和匹配范围保留，无数据库迁移。六种学校认证合为“认证机构”，额外机构按原规则单列。资格表显示“可／N项可／否／待核”，备注单行摘要，名称／状态／行尾“!”展开完整结论。学生多资格、多认证、历史版本和回档均保留。文档仍按“上传文件 → 核对高亮疑点 → 整体确认入库”处理。**
-
-| 项目 | 当前状态 |
+| 项目 | 已核对信息 |
 | --- | --- |
-| 仓库 | https://github.com/yangdyjp-glitch/SGU.git |
-| 主分支 | `main` |
-| 本轮开始时的基线 | `7e2b3d69768e04fa6632a08746fe9926db5f35d3`（PowerShell BOM修复） |
-| 当前功能 | 文档自动识别学校、年份、项目与完整规则，疑点高亮，一次确认全部项目；统一资格目录、逐项资格结论和紧凑学校／项目展示 |
-| 当前电脑代码目录 | `D:\AI-Yang.cn\SGU` |
-| 正式地址 | https://sgu.up.railway.app/ |
-| 技术栈 | Node.js 24.15+、原生 HTTP、pg/PostgreSQL（兼容原生SQLite）、浏览器 ES 模块和 CSS |
-| 初始招生范围 | 立命馆大学 2027 AO 英语本科：GLA、JDP、GS、CRPS、ISSE |
-| 已收录数据 | 23 页手册、135 条来源分析记录、28 条语言考试／版本门槛、11 组申请轮次 |
-| 验证状态 | 全量145项测试及语法／资源／脚本BOM检查通过；Supabase迁移与隔离存储／HTTP验证通过；Railway实际容器完成全部5份PDF读取、东北大学22页全文提取及立教页面真实OpenAI识别；线上14项目、16版本和原PDF哈希一致，原始招生规则不变 |
-| 部署状态 | Railway为主要运行环境；main推送触发自动部署，须逐提交核对Railway成功状态和线上功能；不要求本机同步运行 |
+| Git 仓库 | <https://github.com/yangdyjp-glitch/SGU.git> |
+| 发布分支 | `main` |
+| 正式网站 | <https://sgu.up.railway.app/> |
+| 旧电脑代码位置 | `D:\AI-Yang.cn\SGU`；新电脑可选择其他目录，以实际克隆位置为准 |
+| 应用运行 | Railway，使用仓库的 `Dockerfile` |
+| 正式数据库 | Supabase 项目 `dkpzaecmawtgclynqjrv`，私有 `sgu` schema |
+| Supabase 项目地址 | <https://dkpzaecmawtgclynqjrv.supabase.co>；这是 HTTPS 地址，不能填作 `DATABASE_URL` |
+| 技术栈 | Node.js 24.15+、原生 HTTP、`pg`／PostgreSQL、浏览器 ES 模块与 CSS；没有前端打包步骤 |
+| 交接编写前的代码基线 | `ce93d3760544df6639ccdffc1ce2b536ba3dcb69`（2026-11-04，专业词组全量审查） |
+| 该基线的线上状态 | 2026-11-18 查询 Railway 为 `SUCCESS`，部署 ID `c08a2d83-067c-4fb5-9e1b-3a14412f82ef` |
 
-### Supabase共享数据（2026-10-24）
+上述提交是编写交接前的参考，不是要求新电脑回退到它。**新电脑始终取得最新 `origin/main`，包含本交接及之后的提交。** 项目数量、文档状态和规则版本应从线上读取，历史审查报告中的数字不是当前数据库的固定值。
 
-当前存储以此节为准：Railway通过DATABASE_URL连接Supabase私有sgu schema，作为正式数据来源，不再维护线上线下两套运行环境。pg驱动需要先运行npm ci。原SQLite仍保留供备份及无连接配置的独立运行，但连接失败不能自动回退。完整资料为6所学校、14个项目、16个历史版本、6份文档（含内置原文）；线上同名管理员账号和密码优先保留。迁移脚本只读源文件，冲突时中止，数据库事务提交后逐条校验；私有备份位于.qa/supabase-migration，不进入Git。
+### 本地与线上如何同步
 
-共享数据库还保存上传原文件、提取文本和OpenAI配置，避免Railway临时磁盘在部署后丢失内容。文件哈希、旧版本及审计不变；测试使用随机独立schema，不能在正式sgu schema创建测试学生。Railway镜像默认PDF_PARSER=cloud，通过Poppler与OpenAI处理PDF，数据库锁防止滚动部署时重复处理；已提取文本可继续复用。MinerU仅保留可选兼容入口。
+- 本地保存完整代码并进行开发、测试和必要的页面预览；GitHub 保存提交；Railway 运行同一提交的正式版本。
+- 正式业务数据只有 Supabase 这一份来源。代码同步不等于把本机 SQLite 上传覆盖正式库，也不需要从旧电脑复制 `.data` 才能继续使用线上账号。
+- 浏览器登录正式网站即可继续使用已有账号、项目、学生和上传资料。仅修改代码或运行隔离测试，不必先取得生产数据库密码或模型密钥。
+- 每次工作开始先拉取远端，完成后提交、推送、部署、核验。两台电脑交替使用时，都先确认本机工作已保留，再更新；不要同时在两台电脑的过期版本上发布。
+- 用户已持续授权常规提交、推送和发布，不再逐次询问是否上线。线上解析和整理必须能独立运行，不依赖任何个人电脑开机。
+- 本次换机是恢复开发环境，不重新执行旧的数据库迁移、初始化或学生清理。
 
-### Railway HTTPS请求来源说明
+执行约定见 [AGENTS.md](AGENTS.md)。本文已替换旧交接中的本机自启动、复制 SQLite 和早期项目数量说明；那些内容仅可在 Git 历史中追溯，不作为换机步骤。
 
-原先未配置`APP_ORIGIN`时固定按`http://Host`校验，导致线上HTTPS注册被误拦截。现在`lib/request-origin.mjs`按显式`APP_ORIGIN`、平台`RAILWAY_PUBLIC_DOMAIN`对应HTTPS地址、本机实际HTTP／TLS连接的顺序确定允许来源。显式域名优先，不从请求的转发头扩大允许范围；HTTPS会话自动使用Secure Cookie。自定义域名变更须同步核对`APP_ORIGIN`，不能关闭跨站或CSRF保护。
+## 0A. 已确认功能与不能丢失的边界
 
-### 后续发布约定（2026-10-23起）
+### 学校、项目与统一排版
 
-用户已持续授权每次修改完成后直接部署线上：在现有本地项目修改并验证，提交推送 `origin/main`，核对该提交对应的 Railway 部署成功，再检查线上首页、登录状态接口及改动功能。无需每次再次询问是否上线；不能仅凭Git推送成功就报告部署完成。发布目标、项目／服务／环境标识见仓库根目录 [AGENTS.md](AGENTS.md)。
+- 学校页按年度、专业及“申请项目／编入项目”统一筛选所有分区。默认申请项目为绿色，编入项目为蓝色；底层原始招生通道仍参与身份匹配和版本管理，但不再单独作为浏览筛选。
+- 全部项目逐列展示，超过可见宽度时在表格内部横向滚动，左侧字段和表头固定；不能因项目超过 8 个而隐藏或合并记录。
+- 学历资格矩阵与课程成绩矩阵共用标题列、项目列宽。长成绩只扩展相应项目列，两张表同步；成绩表右侧余白延续表头底色和逐行单元格。
+- 项目简称、签证、年级等按完整词组换行，例如 `SCOPE` 与 `一般签证` 分行，不能把“一般签证”拆开，也不能把 `A-Level` 拆断。
+- 有明确简称的项目使用简称，总览同时给全称；其他项目优先用简洁中文名，保留区分所必需的专业、语言、签证和年级信息。简写仅改变展示，不改原始 `name`、`code`、`channel`、ID 或历史快照。
+- 语言考试表按连续的适用项目组交替浅色，同组同色；多项目名单收起时不增加行高。核对疑点的高亮优先于背景分组。
+- 上述规则适用于所有学校、年度、申请／编入项目、详情与共用核对页面。优先修改共用组件，不能为个别学校复制一套样式。
 
-本地与线上同步代码和功能，连接同一个Supabase数据库；禁止以本地数据库覆盖线上档案或规则，禁止在发布过程中执行学生清理。数据库结构变更须兼容现有数据与历史版本。Git或部署连接失败时说明实际状态，不声称已上线。
+### 学历资格、成绩与匹配
 
-### 文档自动整理：接续时先看
+- 三个并行分类固定为“学历与教育经历”“课程体系与毕业资格”“学校认证与其他资格”，不是三个同时必需的条件。语言考试仍独立。
+- 所有学校共用目录。教育经历按高中与预科、MEXT 课程、副学士、大学学习与学位归组；课程资格优先映射已有标准名称，原始表述与成立条件继续独立保存。
+- WASC、NEASC、Cognia、COBIS、CIS、ACSI 合为“认证机构”；六种之外的机构按明确原文单列。认证名称本身不证明入学资格，必须核对实际学校、课程、年限、完成状态及认可范围。
+- 新资料先匹配标准类型与别名。不明表述进入共用待归类组，保留原文、完整条件及来源，不因每次上传无限新增同义字段，也不按名称相似扩大认可范围。
+- 资格显示“可／N 项可／否／待核”；“否”用暗红色，仅表示明确排除。备注尽量单行，完整说明由名称、状态或行尾提示展开，具体可用／不可用／待核类型必须可查。
+- 学生可有多条资格路径：路径之间通常是“或”，同一路径必要条件是“且”。日本一般入学资格与具体项目资格分别判断；仅 AS 不自动满足完整 A-Level，未完成个别审查保持待核实。
+- 课程成绩表使用所有项目共用词条，课程分最低分／奖学金分两行，项目为列。按已确认的页面口径，没有列出分数线显示“无要求”；**这只是展示文案，不能把原规则的“未注明”改成校方明确不要求，也不能据此自动通过匹配。** 科目、等级、年份与奖学金附加条件保留在详情及原文中。
+- 不同考试日期、版本、量表和单项不能拼接；预计毕业、材料准备、申请窗口及录取后要求与资格结论分开。缺信息与硬性不符必须区分。
 
-- 用户只做上传、核对疑点、整体确认三个步骤，不逐条勾选、不先手动选择他校项目。管理员在“团队设置 → 文档自动整理 · OpenAI”配置一次密钥。
-- 共享模式密钥存在私有数据库settings中，兼容本机 `.data/openai.json` 或环境变量；不要读出到聊天、日志、截图、导出或Git。当前模型 `gpt-6.1-sol`，官方 Responses 接口已真实联调。
-- 解析、整理、完成、失败均由同一状态及递增版本驱动列表和详情。串行队列可从持久化状态恢复；已有提取文字会复用，短暂模型连接失败自动重试一次。
-- 正式上智、早稻田、广岛、立教及东北大文件已由用户确认入库（上智2个项目、立教3个、东北大2个，其余各1个）。分档学费校验已修复。不得替用户点击正式资料的整体确认。
-- 旧人工空壳草稿自动归档为 `previousManualDraft` 后继续整理，已有实质手工规则不覆盖。校验升级只重查未确认草稿，旧结果保留为 `previousAutoReview`，无需重跑付费模型。
-- Windows系统代理只供本Node进程沿用，回环地址直连；不修改系统代理设置。长文档使用流式接收，必须收到完整结束事件后才能形成草稿，断流不接受半份结果。
-- 自动导入项目有 `semanticVersion:1`，正式展示经 `imported-requirement-model.js` 适配到共用学校／项目模板；`admissions-content.js` 仅供草稿核对。缺失日期、门槛和无法自动表达的资格保留待核实，不继承立命馆规则。有效期基准必须来自该文件，TOEFL禁止形式按考试范围处理。
-- 资格目录由 `education-model.js` 提供共同基础，并汇总所有当前项目的独立资格路径；学校、项目及编入均显示相同字段。共享教育事实映射至已有档案，其他 `verification.*` 仍是本项目路径内的条件，按当前学生资料、项目和版本核对，不能借用其他学校的确认。完整招生条款和原文继续保留。
-- 最新要求：上智FLA按“FLA 申请”“FLA 编入”两个独立项目展示，不再计作一个项目的两个通道。学校页同时列出两项目、共享矩阵的独立列、各自轮次与材料范围，并支持同时勾选比较；索引、查询、匹配、候选和维护入口使用同一显示名称。保留原有两条ID及原文通道元数据，以便后续文档匹配更新及历史快照追溯，不合并底层条件。
-- 材料说明使用实际学制／认证／文凭名称，不再要求顾问对照A–I字母路径。毕业、IB／A-Level、预备课程、同等学力和日本高卒认定证明均已替换旧称；匹配结果和普通编辑标题也显示资格名称。原始来源、内部条件ID及JDP例外保留，未改写已入库规则。
-- 认证去重按每个项目的具体条件组合处理：已由认证行完整表达的十二年课程不再进入汇总行。同一项目的独立“日本以外12年正规学校教育”保留并使用实际名称，来源和截止日随各自资格保留，不能因存在六种认证就删除独立学历要求。
-- 立教DSE原已保存在完整条款r7，遗漏发生在资格表只读paths。现也读取有原文依据、明确命名资格的申请阶段硬性／附条件条款，保留全部分数、年份、英语和所在地条件；不把这些条款新增为匹配引擎的OR路径。附带提及、排除、不确定与入学后条款不会授予“可”。
-- 已公布但没有单一金额的学费允许保留完整收费说明和原文依据；校验v3改为黄色核对提示，不强迫选一档费用。预算匹配遇空金额一律待核实，学校、项目、对比与问答统一显示完整说明。缺币种、周期、依据或负金额仍阻挡入库。东北大旧autoReview已备份且规则内容未改变，无新模型调用。
-- 用户最终确认以事务写入同一文档的全部项目、版本和记录；旧草稿版本或期间被修改的项目返回冲突，重复确认幂等。
+### 最近增加的专业筛选（2026-11-03／04）
 
-### 需求优先级与旧文档的含义
+- `majors` 是项目的专业名称数组，允许多项与人工自定义。显式空数组表示待确认，不能自动补填。
+- 旧项目缺字段时只从本项目名称、英文名及方向生成待核标签，保留 `majorsInferred:true`；不能把考试科目、上级学院或语言要求当专业。
+- 词组优先识别，避免“文化学”误中“化学”、“天文学”误中“文学”；自动推断不冒充人工确认。专业筛选、问答及项目详情共用同一词表。
+- 专业条件同组内为“或”，与其他查询条件为“且”；未识别的明确条件不能静默丢弃后查询全库。
+- 最近审查与回归依据见 [专业审查记录](docs/major-classification-audit.md)。报告中的 177 项是当时审查快照。
 
-1. 用户在当前会话中的最新明确要求。
-2. 本文件中的最新状态及已确认修改要求。
-3. [原始需求交接](docs/requirements-handoff.md)第 0、0A 节中的业务规则和逻辑架构。
-4. 原始交接的第 1—9 节，仅供历史追溯。
+### 资料与历史保护
 
-原始交接保留了当时的“先不要制作网页”“技术栈未确定”“尚未创建代码”等记录。用户后来已明确要求开始开发、上传上述 Git 仓库，并连续提出账号和界面修改。这些旧的阶段描述已经失效；不能据此把项目退回需求讨论阶段或重新搭建另一套网站。
+- 正式流程是上传 → 在线解析与整理 → 集中核对疑点 → 用户整体确认入库。不能代用户确认正式资料。
+- 同项目新文件先提示更新现有项目；不同年份、编入、申请类别和不明确归属不随意合并。删除上传资料须遵循已有引用检查。
+- 与出愿无关的截图细字等不应制造阻挡性疑点；有实质归属、日期或条件冲突的问题仍须提示，不能为让按钮可点而跳过校验。
+- 编辑、整体确认与回档沿用事务、版本和审计；回档产生新版本。匹配历史保留原学生及规则快照。
+- 不清空学生，不替换人工规则，不删除版本、上传原文件或匹配历史，不执行 `npm run students:clear`。修改 seed 不会也不应自动覆盖已存在的正式规则。
 
-交接文件创建后，用户继续排查 Windows 本地启动与登录自启动问题。`npm.cmd start` 已由用户确认可用；后台启动发现 Windows PowerShell 读取无 BOM 的中文脚本时出现乱码和字符串终止符解析错误。当前修复为 `start.ps1`、`stop.ps1` 保存 UTF-8 BOM，并通过 `.editorconfig` 保持编码；不改业务逻辑或数据库。用户电脑上的修复后启动与重新登录自启仍须实际验证。
+## 1. 新电脑第一步：完整取得仓库
 
-## 0A. 用户最新确认的界面与账号要求
+先准备 Git 和 Node.js **24.x、至少 24.15.0**。确认新电脑账号有仓库访问权限；GitHub 登录由用户在凭据管理器或浏览器完成，不把密码、令牌写进命令或交接文件。
 
-**整体界面简洁、信息密度尽可能高；路径要求与成绩要求不能遗漏。** 通过表格、归并重复内容和收紧留白实现紧凑展示，关键资格与分数条件直接显示。
-
-| 主题 | 已确认要求及当前实现 |
-| --- | --- |
-| 员工登录 | 只需要账号和密码，不要求姓名；首个账号为管理员。这里指员工账户，学生档案仍保留学生姓名字段 |
-| 当前管理员 | 原电脑已创建账号 `admin`；真实密码不写入源码或本交接，数据库只保存密码哈希 |
-| 原文链接 | 在“原文与版本”设置“显示详细原文链接”开关，刷新页面默认关闭；开启后显示各条详细来源。完整 PDF 入口一直保留 |
-| 学生档案 | 2026-10-22最新要求：保留全部现有档案、匹配记录和操作历史，不再清空。更新脚本已取消清理步骤；新库仍不自动生成测试档案 |
-| 学校与项目层级 | 首屏只列学校入口；学校总览列项目入口，并归并学历、语言、材料、轮次和后续要求，明确适用项目；特殊条件单独展示 |
-| 资格展示 | 三个并行分类：学历与教育经历、课程体系与毕业资格、学校认证与其他资格。所有学校及项目共用字段和顺序；绿色“可／N项可”标明可用类型数，暗红“否”只表示明确不接受本项，黄色“待核”表示原文未明确或有冲突。备注直接列具体类型，名称后的“!”和状态按钮可悬停／点击查看逐项结论、完整条件及依据 |
-| 资格目录扩展 | 共用原始名称→标准类型→附加条件映射，现有14项目均为26项；新独立资格进入共同目录，不能只在一个学校生成私有字段；其他项目核实条件不冒充新的资格 |
-| OSSD／DSE | 未列明接受范围时显示“待核”，仅明确排除时显示“否”；不自动否决持有人通过十二年课程等其他完整路径申请 |
-| 申请轮次布局 | 每个项目轮次一行；入学节点、申请期间、初筛、面试、最终结果各自成列，条件性结果说明用ⓘ保留 |
-| 国际学校认证 | WASC、NEASC、Cognia、COBIS、CIS、ACSI归为一个“认证机构”字段；六种以外的机构单列。部分认可须高亮列明范围，后台逐机构检查实际学校、课程、认证范围、年限及完成状态，不因归组而扩大认可 |
-| 附加条件与背景 | 附加条件以原字号单行显示，超长省略并通过行尾“!”查看完整说明；十一年课程的国家举例和个别审查补充背景收进提示。年龄、个别审查期限与JDP豁免指定国家范围保持完整 |
-| 默认人群 | 中国籍学生或具有日本国籍的华裔。隐藏与该人群无关的国籍专属信息；中国／日本学生在其他国家或教育体系就读的有效路径仍须保留 |
-| 资格组合 | 删除没有信息量的“资格组合”说明块。保留真正的“多项目并申／跨轮申请”规则，两者不同 |
-| 资格取得节点 | 合并到“申请轮次”，显示对应入学节点，不在学历区重复列截止点 |
-| 个别审查 | 不另设泛化的咨询期限大栏；具有实际约束的特殊要求跟随适用路径显示。目前路径 I 保留申请期开始前 3 周联系的要求 |
-| 英语教育豁免 | 语言区只显示名称、ⓘ和适用项目；完整条件和证明范围在悬停／聚焦提示中展示，点击可打开完整说明，不在其他区重复铺陈 |
-| 申请材料 | 主页面只列材料名称与说明标识。鼠标停留、键盘聚焦可查看提示；点击／手机触摸可打开完整说明 |
-| 筛选方式 | 放到申请轮次区域，与初筛、面试、结果日期一起查看 |
-| 后续阶段要求 | 仅有实际内容时显示栏目及导航。学校总览的标题、说明和适用项目统一列宽对齐；长标题在列内换行，TOEFL ITP标题仍为一行。GLA、JDP、GS有相关内容；CRPS、ISSE目前没有，不显示空栏 |
-| 成绩展示 | 保留总分、指定科目、单项、量表、考试日期分界、有效期、豁免和不接受的形式；区分“未注明”和“不适用” |
-| 成绩表行高 | 每条考试要求仅一行，名称及最低分列按完整内容分配必要宽度，禁止固定窄列造成长名称越界；量表、日期及精简说明放最右侧“备注”列；最低分用“≥ 72（总分）”格式，SAT／ACT单项和TOEIC听读合计使用真实口径。学校、项目及文档核对共用渲染，默认行高约29px，窄屏表格内部横向滚动 |
-| 长文字边界 | 长标题、文件名及连续英文在自身列内换行；网格和弹窗标题可收缩，关闭按钮和疑点数量标签不被挤窄；手机提示按钮不使用向外负边距。完整备注和资格说明保留，不能靠隐藏关键条件消除重叠 |
-
-展示精简不等于删除底层资格规则。默认人群之外的已有规则仍保存在判定引擎中。学校总览只覆盖已收录项目、所选年度与通道，不凭空计算录取概率。共同条件只有内容与门槛完全相同时才合并；总分、单项、版本或适用条件不同会拆行。
-
-## 1. 在新电脑恢复开发
-
-新电脑安装 Git 和 Node.js **24.15 或以上**，并运行npm ci安装数据库驱动。本项目没有前端构建步骤；普通查看与修改不需要先安装 MinerU。
-
-首次取得源码：
+在选好的开发父目录打开终端，逐步执行；某步失败先解决，不继续后面的步骤：
 
 ```powershell
-git clone https://github.com/yangdyjp-glitch/SGU.git
-cd SGU
+git clone https://github.com/yangdyjp-glitch/SGU.git SGU
+Set-Location -LiteralPath .\SGU
+git fetch --all --tags --prune
+git switch main
+git pull --ff-only origin main
+git status --short --branch
+git rev-parse --is-shallow-repository
+git rev-parse HEAD
+git rev-parse origin/main
+```
+
+完整性标准：克隆成功，当前分支为 `main`，工作区无修改，最后两个提交号一致，浅克隆检查为 `false`。不使用 ZIP 代替 Git 克隆，不使用 `--depth`、`--filter` 或稀疏检出；这样保留全部受 Git 管理的文件、可达历史、远端分支及标签。当前仓库没有子模块或 Git LFS 配置；以后若仓库增加这些配置，须按当时文件补齐内容。
+
+若目标目录已经存在，不覆盖它：先检查是否为这个仓库、分支和未提交修改。已有工作先妥善保存；在干净的 `main` 上 `git fetch --all --tags --prune`、`git pull --ff-only origin main`。出现分叉或冲突时核对两边改动，不能用强制推送、`reset --hard` 或 `clean -fd` 丢弃工作。已有浅克隆需先 `git fetch --unshallow --tags origin`；部分克隆或稀疏检出应补齐后再开发。
+
+在 Codex 中打开**实际克隆目录**，依次读：
+
+1. [AGENTS.md](AGENTS.md)：操作约定及线上发布目标。
+2. 本文件第 0、0A、2、3 节：功能边界、配置、同步流程。
+3. [docs/architecture.md](docs/architecture.md)：对应模块的数据与实现。
+4. 本次任务涉及的实际代码和测试，再开始修改。
+
+Windows 验证命令：
+
+```powershell
 node --version
 npm.cmd ci
 npm.cmd run check
 npm.cmd test
-npm.cmd start
 ```
 
-浏览器打开 http://127.0.0.1:3210/ 。`npm.cmd start` 在当前终端运行，停止时使用 Ctrl+C。Windows 使用 `npm.cmd` 可避开 `npm.ps1` 的执行策略报错；其他系统仍使用 `npm`。
+其他系统将 `npm.cmd` 换为 `npm`，目录命令按系统调整。`npm ci` 按锁文件恢复依赖，不自行升级；本项目没有 `npm run build`。测试使用隔离数据，普通运行测试不需要生产密钥。`SGU_TEST_DATABASE_URL` 仅在需要 PostgreSQL 专项验证时指向隔离测试环境；不要设置为正式业务库来做试写。
 
-如果新电脑已有本仓库，先确认并保留自己的未提交修改，再更新：
+## 2. 配置、账号与数据：不随 Git 搬家
+
+| 内容 | 所在位置 | 新电脑如何处理 |
+| --- | --- | --- |
+| 程序、文档、测试、词库、内置公开 PDF | GitHub | 完整克隆；`npm ci` 恢复依赖 |
+| 正式账号、学生、项目规则、版本、匹配、审计、上传记录 | Supabase 私有 `sgu` schema | 保持原库，登录正式网站继续使用 |
+| 已上传原文件及提取文本 | Supabase `files`，关联 `documents` | 由线上服务读取，不从旧电脑复制缓存 |
+| 文档整理模型配置 | 线上团队设置／后端私有配置 | 沿用线上配置；不导出密钥到交接、日志或 Git |
+| Railway 环境变量 | 现有服务 Variables | 核对变量名称、是否已配置及目标环境；不打印其值 |
+| 本地 `.env` | 各电脑私有文件 | 按必要用途从 `.env.example` 配置，不覆盖已有文件，不提交 |
+| `.data/`、`.qa/`、缓存、锁、CLI 登录状态 | 原电脑私有目录 | 不属于仓库完整克隆内容；不作为换机或上线依赖 |
+
+### 线上配置
+
+- `DATABASE_URL` 是真实 PostgreSQL 连接串，`DATABASE_SCHEMA=sgu`。继续使用 Railway 已验证的连接设置，不凭旧示例猜主机、端口或密码。
+- `PDF_PARSER=cloud` 由 Docker 默认提供，镜像含 Poppler；模型通过已有线上配置使用。新电脑无需安装 MinerU 才能维护项目。
+- 未显式设置 `APP_ORIGIN` 时，Railway 使用 `RAILWAY_PUBLIC_DOMAIN` 对应的 HTTPS 来源。自定义域名需核对 `APP_ORIGIN`，不能关闭来源校验、CSRF 或 Cookie 安全检查来消除错误。
+- 不要新建 Railway 服务或 Supabase 项目，不重新迁移当前数据库。已有连接失败必须排查原因，不能退回空库来“恢复运行”。
+
+### 本地预览（需要时）
+
+先完整克隆和安装依赖，再按实际需求选择：
+
+- **独立界面／逻辑测试**：使用隔离的本地数据或测试夹具。未配置 `DATABASE_URL` 时程序使用本地 SQLite，只包含初始规则，不能把它当作正式数据已经同步的证明。`npm.cmd start`／`npm.cmd run dev` 会加载本地 `.env`，启动前核对连接目标。
+- **需要核对真实资料**：优先在 Railway 正式页面进行只读检查。若确需让本地服务读取共享库，安全配置既有连接、保持 `DATABASE_SCHEMA=sgu`，并设置 `DOCUMENT_WORKER=disabled`，让 Railway 负责队列。这个开关**不等于只读权限**；本地服务的业务写操作也会改变正式数据，禁止用于创建测试学生或试改规则。
+- 本地预览默认访问 `http://127.0.0.1:3210/`。不要照抄线上 `APP_ORIGIN`、端口或主机变量；本机配置与正式域名用途不同。可用前台进程预览，不必配置开机自启或重启旧电脑服务。
+
+如果新电脑出现“创建团队工作空间”或只有最初 5 个立命馆项目，先核对访问网址、`DATABASE_URL` 是否配置及 schema 是否正确。不要重新建管理员或把该空库同步到线上。正式数据与账号不因更换电脑而消失。
+
+## 3. 每次修改：本地 → GitHub → Railway
+
+### 开始前
 
 ```powershell
 git status --short --branch
+git remote -v
+git fetch origin --prune
 git pull --ff-only origin main
 ```
 
-Windows 后台启动，在项目目录运行：
+以上拉取只在已保留未提交内容、确认当前为 `main` 后执行。先检查实际文件，不按旧截图另造实现。需要临时分支时使用 `codex/` 前缀；最终发布仍需进入 `main`。
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start.ps1
-```
+### 完成修改并验证
 
-确认网站可访问后可关闭终端。停止时运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\stop.ps1`，只停止该脚本记录的 SGU 进程。执行策略参数只对该 PowerShell 进程生效。`start.ps1` 按默认 3210 端口工作；修改端口后优先用终端启动并访问实际端口。
+1. 在共用代码中完成改动，保留原始资料、既有字段和业务约束。
+2. 运行与改动相关的检查；代码改动使用 `npm.cmd run check`、相关测试，业务或共用组件变更再运行 `npm.cmd test`。纯交接文档检查路径、命令、内容一致性，不机械新增测试。
+3. 界面改动检查桌面、窄屏、申请／编入两种主题、完整词组换行、列宽同步、滚动及提示交互。确认招生条件没有因精简而遗漏。
+4. `git diff --check` 并审阅实际差异。只暂存本次文件，核对 `git diff --cached --stat`／`git diff --cached`，确认没有凭据、数据库、缓存或别人的未完成改动。
+5. 提交后 `git push origin main`。如远端先被更新，先保留当前提交、整合新提交、处理冲突并重做相关验证；不强推。
 
-### 本机更新（保留学生档案）
+代码提交成功不表示已经上线；继续执行下面的发布核验。
 
-当前工作目录为 `D:\AI-Yang.cn\SGU`。页面文件无需构建，刷新即可读取新内容；需要重启后台服务时执行：
+### 已有发布目标
 
-```powershell
-cd "D:\AI-Yang.cn\SGU"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\apply-school-update.ps1
-```
-
-脚本依次停止该启动脚本登记的SGU进程，确认默认端口没有仍运行的服务，重新后台启动并检查HTTP。学生档案、匹配记录、操作历史、账号、招生规则、历史版本、上传资料和 `.env` 均保留。
-
-此前“清空全部学生”的要求已被2026-10-22指令撤销，不再作为更新或验收步骤执行。历史清理工具仍保留在源码中，但更新、启动与正常运行均不调用。新工作空间只初始化招生规则，学生数为0。
-
-若旧服务在前台 `npm.cmd start` 终端运行，先用Ctrl+C停止；脚本不会任意结束其他Node进程。自定义端口部署按原方式停服与启动。
-
-### Windows PowerShell 编码故障（2026-10-21）
-
-用户报告 `start.ps1:15` 中文变为乱码，并出现“字符串缺少终止符”，脚本在解析阶段失败，尚未执行 Node 启动。因此 Node 错误日志可能为空。原脚本为 UTF-8 无 BOM；当时两份启动／停止 `.ps1` 已补上 UTF-8 BOM；本轮新增更新脚本也使用该编码，脚本文本和启动逻辑保持原样。`.editorconfig` 对 `*.ps1` 指定 `charset = utf-8-bom`，后续编辑须保留。
-
-验证范围：已核对修复后的文件字节为 `EF BB BF` 开头，去掉 BOM 后与原脚本完全一致。当前修复环境为 Linux，不能据此声称已经验证 Windows PowerShell 5.1 启动；需在用户 Windows 上运行脚本、关闭启动终端后访问网页，并验证下次登录自动启动。
-
-### 登录 Windows 后自动后台启动
-
-用户此前已经在当前 Windows 账号的启动文件夹创建 `SGU.lnk`。快捷方式调用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "<项目目录>\start.ps1"`，工作目录指向项目目录。上述编码错误会使该隐藏进程退出；修复脚本后可复用该快捷方式。快捷方式创建成功不等于服务已经启动成功。
-
-新电脑或新的 Windows 账号需重新配置。先确认手动后台启动成功，再在 PowerShell 中一次性执行以下命令；`$sguRoot` 改为实际项目路径：
-
-```powershell
-$sguRoot = 'C:\Users\Administrator\Documents\ChatGPT\SGUREAD\sgu'
-$sguScript = Join-Path $sguRoot 'start.ps1'
-if (-not (Test-Path -LiteralPath $sguScript)) { throw 'SGU start.ps1 not found.' }
-$sguLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'SGU.lnk'
-$sguShortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($sguLink)
-$sguShortcut.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$sguShortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $sguScript + '"'
-$sguShortcut.WorkingDirectory = $sguRoot
-$sguShortcut.Save()
-Start-Process -FilePath $sguLink
-```
-
-这只配置当前用户登录后的启动，不是 Windows 系统服务；不提供异常退出后自动重启，也不保证关机或休眠期间可访问。取消时用 Win+R 打开 `shell:startup`，删除 `SGU.lnk`。发生错误时，去掉 `-WindowStyle Hidden` 在可见终端运行同一脚本，记录实际错误并查看 `.data/server-error.log`，不要仅凭快捷方式执行无报错判断服务健康。
-
-`.env` 是可选的，缺少时可以直接运行。需要个性化配置时，以 `.env.example` 为模板，按新电脑实际路径和服务地址填写。
-
-## 2. 换电脑时，代码与数据分别处理
-
-### 只继续修改代码／样式
-
-克隆仓库即可，首次运行会建立新电脑自己的数据库和初始招生规则。首次打开网页创建首个管理员，只填写账号和密码。
-
-**原电脑的 `admin` 账户不会随 Git 克隆出现。** 要保留原账号及原工作空间，需迁移数据库。
-
-### 需要保留原账号、学生和人工修改的规则
-
-| 内容 | 是否随 Git 同步 | 迁移方式 |
-| --- | --- | --- |
-| 源码、初始招生数据、词库、原始 PDF、测试、文档 | 是 | 拉取最新 `main` |
-| `.data/sgu.db` | 否 | 包含账号、学生、当前规则、版本、匹配历史和操作记录；随完整数据目录迁移 |
-| `.data/uploads/` | 否 | 原始上传文件与提取结果；与数据库一起迁移 |
-| `.data/openai.json` | 否 | 管理员保存的OpenAI密钥和模型配置；按凭据处理，不发到聊天或Git |
-| `.env` | 否 | 按新电脑的实际路径重建；外部模型密钥单独配置 |
-| MinerU 可执行文件、模型、缓存和服务 | 否 | 新电脑单独安装／配置；不会因克隆本仓库而自动安装 |
-| `.qa/` | 否 | 测试与临时检查文件，不作为业务数据迁移 |
-
-迁移工作空间的顺序：
-
-1. 确认旧电脑和新电脑的 SGU 服务都已停止。
-2. 备份新电脑已有数据，防止覆盖另一个工作空间。
-3. 将原电脑项目中的**完整 `.data` 目录**通过自己的文件传输方式复制到新电脑项目目录。不要在服务运行时只复制 `sgu.db` 而遗漏可能存在的 SQLite WAL 文件；上传目录也须一起保留。
-4. 如果使用自定义 `DATA_DIR`，迁移的是该变量指向的实际数据目录；默认才是项目下的 `.data`。
-5. 调整新电脑 `.env` 中的本机路径，启动后确认账号、项目版本、学生和上传文件可正常读取。启动脚本会生成新电脑的进程记录，旧 PID 不适用于新电脑。
-
-“团队设置”的 JSON 导出不包含密码和登录会话，不是完整的账号恢复包；本项目也没有宣称实现一键导入该 JSON 的完整恢复流程。
-
-Git 提交和推送不会带走 `.data`，也不会把正在运行的数据库自动更新为新的 seed。不要为了同步初始规则而删除用户数据库。多人同时协作应连接同一台服务，两台电脑分别启动的本地数据库不会自动互通。
-
-## 3. 代码与资料地图
-
-| 文件 | 修改什么时优先阅读 |
+| 目标 | 值 |
 | --- | --- |
-| [public/school-detail.js](public/school-detail.js) | 学校聚合、年度／通道隔离、共同要求与项目适用范围 |
-| [public/qualification-matrix.js](public/qualification-matrix.js) | 通用资格目录、规则映射、可否矩阵及完整附加条件 |
-| [public/requirement-model.js](public/requirement-model.js) | 共用展示模型：完整资格说明、豁免归并、材料细则与特殊条款 |
-| [public/rounds-table.js](public/rounds-table.js) | 学校和项目复用的紧凑轮次表 |
-| [public/project-detail.js](public/project-detail.js) | 项目详情及材料悬停／完整说明弹窗 |
-| [public/school.css](public/school.css) | 学校总览、资格矩阵和紧凑轮次样式；在compact.css之后加载 |
-| [apply-school-update.ps1](apply-school-update.ps1) | Windows停服和后台重启入口；保留学生档案（UTF-8 BOM） |
-| [lib/student-reset.mjs](lib/student-reset.mjs) | 一次性清空、完整备份、事务与重复执行保护 |
-| [scripts/clear-students.mjs](scripts/clear-students.mjs) | 显式调用的学生清理CLI；不在普通启动时触发 |
-| [public/compact.css](public/compact.css) | 最新紧凑布局、详细来源显示开关样式、提示框、手机布局；在基础样式后加载 |
-| [public/app.js](public/app.js) | 前端主路由、登录、学生与匹配、问答、项目列表、编辑器、弹窗及事件处理 |
-| [public/styles.css](public/styles.css) | 基础设计变量、组件、表单和原始响应式布局 |
-| [public/index.html](public/index.html) | 页面入口，加载样式与 ES 模块 |
-| [server.mjs](server.mjs) | HTTP 服务、静态资源、登录会话、API、请求校验 |
-| [lib/store.mjs](lib/store.mjs) | SQLite、账号密码哈希、事务、数据持久化和初始化 |
-| [lib/engine.mjs](lib/engine.mjs) | 条件判定、学历路径、语言成绩、窗口、材料及组合申请规则 |
-| [lib/seed.mjs](lib/seed.mjs) | 根据来源数据建立首期项目规则；已有数据库不会因修改 seed 自动被覆盖 |
-| [lib/query.mjs](lib/query.mjs) | 本地自然语言条件解析与项目检索 |
-| [lib/llm.mjs](lib/llm.mjs) | 可选的 OpenAI 兼容语义模型接口 |
-| [lib/ingest.mjs](lib/ingest.mjs) | 本机 MinerU 调用、完整文本提取与持久化状态 |
-| [lib/document-workflow.mjs](lib/document-workflow.mjs) | 上传自动入队、配置后继续、重启恢复和断流重试 |
-| [lib/document-ai.mjs](lib/document-ai.mjs) / [lib/document-schema.mjs](lib/document-schema.mjs) | 官方Responses流式调用、严格结构、完整要求和未知值 |
-| [lib/document-organizer.mjs](lib/document-organizer.mjs) | 学校归一化、原文证据校验、版本差异与疑点 |
-| [lib/document-publish.mjs](lib/document-publish.mjs) | 整体确认、事务发布与并发／重复确认保护 |
-| [lib/imported-program.mjs](lib/imported-program.mjs) | 新学校规则校验及保守匹配，不继承种子项目条件 |
-| [lib/openai-config.mjs](lib/openai-config.mjs) / [lib/network.mjs](lib/network.mjs) | 私密配置、连接检查、Node进程代理 |
-| [public/document-auto-review.js](public/document-auto-review.js) / [public/admissions-content.js](public/admissions-content.js) | 疑点高亮、完整要求、整体确认及新项目展示 |
-| [data/admissions-source.json](data/admissions-source.json) | 当前手册的结构化来源记录，包括项目、要求、成绩、日程 |
-| [data/keywords.txt](data/keywords.txt) | 本科申请关键词库，含 F021—F025 |
-| [public/sources/aohb27.pdf](public/sources/aohb27.pdf) | 已收录的完整 23 页招生手册，原文证据入口 |
-| [docs/requirements-handoff.md](docs/requirements-handoff.md) | 原始需求与12项逻辑规则；优先读第0、0A节，阶段描述按本文件更新 |
-| [docs/architecture.md](docs/architecture.md) | 数据对象、运算规则、版本与实现取舍 |
-| [docs/verification.md](docs/verification.md) | 实测记录、截图和尚未执行的外部环境验证 |
-| [tests/engine.test.mjs](tests/engine.test.mjs) | 核心判定逻辑回归 |
-| [tests/api.test.mjs](tests/api.test.mjs) | 账号、协作、版本、冲突、上传及历史 API 回归 |
-| [tests/project-detail.test.mjs](tests/project-detail.test.mjs) | 防止详情精简时丢路径、门槛、证明或特殊条件 |
-| [tests/school-detail.test.mjs](tests/school-detail.test.mjs) | 资格拆分／动态扩展、28条门槛聚合、11轮日期完整性、学校导航与年度隔离 |
-| [tests/student-reset.test.mjs](tests/student-reset.test.mjs) | 清理备份、账号及规则保留、重复执行保护 |
-| [tests/fixtures/students.mjs](tests/fixtures/students.mjs) | 仅自动测试使用的虚构学生；不再从正式seed导出 |
+| Railway 项目 | `2073f9bd-61a9-4747-9a42-f699b7515508` |
+| Railway 服务 | `f0f56b11-feeb-451d-884f-d77332871d96` |
+| Railway 环境 | `4910fa33-69cf-4977-a041-10378d0093a4` |
+| GitHub 部署状态名称 | `appealing-joy - SGU` |
+| Railway 控制台 | [打开现有服务](https://railway.com/project/2073f9bd-61a9-4747-9a42-f699b7515508/service/f0f56b11-feeb-451d-884f-d77332871d96?environmentId=4910fa33-69cf-4977-a041-10378d0093a4) |
 
-原始资料工作目录为 `D:\AI-Yang.cn\analysis\aohb27\outputs\aohb27_review\`。这是旧电脑的资料来源，不是新电脑运行网站的前提；网页所需 PDF、词库和结构化来源已经在仓库内。原 Excel 分析表、原生成脚本以及整个 MinerU 安装目录并不随本仓库完整迁移。
+新电脑须通过用户自己的账号登录 GitHub／Railway。旧电脑 `.qa` 中的 CLI、令牌及登录状态不随 Git 迁移；可以使用已登录控制台或新电脑的 Railway CLI。需要授权登录时只让用户完成官方登录，不索要聊天中的明文密钥。
 
-## 4. 已确认业务逻辑：修改时继续遵守
+### 核实部署与线上功能
 
-1. **共用规则**：学生匹配、条件问答和项目浏览使用同一份当前项目规则。AI负责理解输入与解释，资格结论由结构化规则计算。
-2. **范围绑定**：要求绑定学校、项目、招生通道、年度／入学期及轮次。新年度应新建规则记录，不覆盖旧年度事实。
-3. **路径择一**：完整满足一条学历路径即可；项目通用硬性要求还须同时满足。年龄限制跟随所属路径。
-4. **考试按次记录**：考试版本、日期、总分和单项属于同一次考试，不自行跨次取最高分。目标分数只用于明确标注的模拟。
-5. **阶段分开**：申请时、录取后、入学前、入学后条件不得混用；后续要求不能误作当前申请门槛。
-6. **未知有独立含义**：学生未填写、学校未注明、明确不要求、明确不接受分开处理；未知不自动判为通过或失败。
-7. **资格与待办分开**：资格、申请窗口、材料准备、学费与专业偏好分别展示；没写文书或缺可选奖项不能直接判定资格不符。
-8. **组合另查**：单项目通过后，再检查并申、跨轮重申及材料复用；分别合格不代表能同时申请。
-9. **歧义需澄清**：“只有托福”要区分英语证明种类与是否另需学术考试。只能回答已收录范围，不能推及整所学校或所有日本项目。
-10. **保存立即生效**：所有员工可编辑规则；不增加管理员审批或保存后再发布流程。管理员是账号角色，不是规则审批关卡。
-11. **版本与冲突**：保存产生新版本与审计；并发版本不符返回409并展示差异。回档产生新当前版本，保留中间版本。
-12. **历史不可变**：匹配历史绑定当时学生快照与规则版本，重跑产生新结果，不静默改写旧结果。
+1. 记录 `git rev-parse HEAD`，与 `git ls-remote origin refs/heads/main` 对照，确认远端包含本次提交。
+2. 在现有 Railway 服务查看该提交的部署。自动部署应为成功／`SUCCESS`，且元数据的提交号与本次一致，不能只看较早的一次绿色记录。
+3. CLI 可按以下命令查看；从多条结果中找到对应提交，不假定第一条一定是自己的部署：
 
-字段扩展沿用原业务范围：F021年龄、F022国籍及签证、F023多项目／多轮规则、F024学费、F025其他证明材料。忽略的主题见原始交接；不要把原始135条来源记录全部变成新的独立功能。
-
-## 5. 最容易在精简中丢失的招生细节
-
-以下是接续开发的重点检查项，完整事实仍以来源 JSON、当前规则及 PDF 为准。
-
-- 路径 B 的六个认证机构必须完整呈现：`(WASC, NEASC, Cognia, COBIS, CIS or ACSI)`。
-- 路径 D 的完整资格清单、E 的 MEXT 指定11年课程范围、F 的日本大学预备教育、I 的具体认定及特殊审查要求均须保留。不能仅凭学生国籍推断课程符合条件。
-- 18岁限制仅适用 G／H／I；不要加到 A 等其他路径。JDP排除F、H，以及指定的“専修学校の高等課程”毕业资格，不能扩大为排除所有职业教育。
-- TOEFL 以考试日 **2026-01-21** 区分0–120与1–6量表；不能直接混用。成绩有效期以所选申请轮次截止日向前2年计算，且在申请期间可取得成绩。
-- GLA总分与已列出的四项单项必须同时满足；PTE communicative skills、Cambridge各技能要求也不能丢。GLA只接受所列C1 Advanced，不接受B2 First和C2 Proficiency。
-- JDP的 **SAT EBRW 610** 与 **ACT English 25** 是指定单项门槛，不是SAT总分或ACT综合分。不接受ACT Superscore。
-- 保留TOEFL Home Edition／Essentials／MyBest、IELTS Online／One Skill Retake及机构考试等不接受的形式。
-- GLA全英语IB要求教学与考核均为英语，有非英语语言技能课程例外；在读者最终未取得Diploma会撤销录取，相关材料与IBO直送要求保留。
-- JDP四年教育豁免须保留Grade 9–12、英语为唯一教学语言、无ESL、课程／教育体系的替代关系和完整指定国家地区范围。中国／日本国籍不排除其适用这些教育路径。
-- GS／CRPS／ISSE的最近6年全英语教育参照点是**入学日**；证明原则上覆盖期间每所学校，除非最后一所可以证明此前学校的授课语言。条件与证明集中显示一次。
-- 中国高中毕业证明／CSSD、JDP全部高中成绩及日文成绩也须译成英语、文书字数与标题要求、成绩直送代码和截止阶段均保留在材料说明中。
-- 学术SAT／ACT可选与JDP的英语单项证明是不同用途；不接受SAT Subject Tests。未注明高中GPA或统一学术总分门槛，不等于不审查学业成绩。
-- GLA后续GPA、GS入学后TOEFL ITP 520及JDP赴AU前财力证明按阶段显示；不要转成当前申请最低条件。旧年度财力参考金额不能充当2027学费。
-
-## 6. MinerU、模型与新电脑配置
-
-当前已有数据足以运行匹配与浏览；只有继续解析新资料时才需要准备解析环境。
-
-原电脑已验证本机 MinerU 4.0.12 标准解析，完整提取23页手册，得到82854字符并形成100条待核对关键词定位建议。站点调用本地标准解析，不使用 `--remote`；PDF提取失败时保留原文件并提示重试。自动提取结果须由员工核对后保存，不能自动成为正式规则。
-
-旧电脑配置示例，仅供定位，**新电脑须改为自己的实际路径**：
-
-```dotenv
-MINERU_BIN=D:/AI-Yang.cn/tools/mineru/uv-tools/mineru/Scripts/mineru.exe
-MINERU_HOME=D:/AI-Yang.cn/tools/mineru/data
-MINERU_MODEL_BASE_DIR=D:/AI-Yang.cn/tools/mineru/models
-MINERU_BIN_DIR=D:/AI-Yang.cn/tools/mineru/bin
+```powershell
+railway deployment list --project 2073f9bd-61a9-4747-9a42-f699b7515508 --service f0f56b11-feeb-451d-884f-d77332871d96 --environment 4910fa33-69cf-4977-a041-10378d0093a4 --limit 5 --json
 ```
 
-网站在解析PDF时通过 `lib/mineru.mjs` 检查服务；未运行时自动执行一次 `server start`，等待本机标准解析引擎就绪。已运行的服务直接复用，不会停止或重启其他项目共用的MinerU进程。冷启动最多等待3分钟；解析最多等待10分钟，单次等待超时会继续等待原任务，不强制重新解析。旧电脑曾遇到MinerU直接写网站目录的权限问题；现适配器读取结构化标准输出，由网站负责保存，已验证可用。
+4. 如果没有自动触发，使用现有服务的 GitHub 源部署最新 `main`，或从**干净且已推送的完整工作区**显式发布以下目标。先检查上传范围，不使用 `--no-gitignore`，不创建新服务：
 
-文档自动整理已经通过团队设置接入官方OpenAI。条件问答是独立功能，仍默认本地条件解析，可通过 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL` 配置；不能把文档模型已接通误写成问答也已联调。MinerU负责原文提取，OpenAI负责语义整理。
+```powershell
+railway up --project 2073f9bd-61a9-4747-9a42-f699b7515508 --service f0f56b11-feeb-451d-884f-d77332871d96 --environment 4910fa33-69cf-4977-a041-10378d0093a4 --detach
+```
 
-## 7. 验证与接续边界
+CLI 上传返回不等于部署成功，仍须等该部署完成。若手动上传没有 Git 提交元数据，记录部署 ID、上传时的干净提交及范围，并对线上改动资源作哈希或功能核验，不能凭猜测声称提交已上线。
 
-以下为历史验证（Linux / Node 24.19.0）；当前有效状态见第0节及 `docs/verification.md` 最新记录：
+5. 检查正式首页、`GET /api/auth/state` 和本次涉及的页面。未登录时状态接口应正常返回且 `setup:false`；需要登录后继续核对真实数据与页面。不要输出 Cookie、CSRF 值或账号隐私。
+6. 静态页面改动需确认浏览器加载了新资源，再判断排版；接口改动检查实际行为。线上检查不创建测试学生、不重新确认文档、不覆盖已确认规则。
+7. 最后报告修改、相关验证、提交号和部署结果。不能访问部署状态或线上验证失败时，说清实际阻碍，不把“已推送”当作“已部署”。
 
-- `npm test`：49项通过；原逻辑与详情回归、新资格矩阵、学校聚合和一次性清理均覆盖。
-- `npm run check`：语法、初始规则、必要资源及全部PowerShell脚本BOM通过。
-- 独立DOM交互检查：空学生列表、学校列表→学校→项目、年度切换、11轮显示、OSSD搜索、原文开关、材料弹窗和新增档案的资格选项通过。DOM检查工具仅装在隔离的 `.qa/`，未新增运行依赖。
-- 浏览器无法访问开发容器服务，本地文件预览又被浏览器安全策略阻止；未绕过该限制。新版桌面／手机真实布局和Windows更新脚本尚待本机确认。
+## 4. 代码地图
 
-以下为**上轮旧版界面**的历史验证，截图不代表本轮学校总览：
+| 任务 | 优先阅读 |
+| --- | --- |
+| 服务、接口、权限与来源 | [server.mjs](server.mjs)、[lib/request-origin.mjs](lib/request-origin.mjs) |
+| 存储、事务与原文件 | [lib/database.mjs](lib/database.mjs)、[lib/store.mjs](lib/store.mjs)、[lib/file-store.mjs](lib/file-store.mjs) |
+| 学校页、详情与按需展示 | [public/school-detail.js](public/school-detail.js)、[public/school-overview.js](public/school-overview.js)、[public/project-detail.js](public/project-detail.js) |
+| 统一简称与申请／编入分组 | [public/program-presentation.js](public/program-presentation.js)、[docs/program-names.md](docs/program-names.md) |
+| 专业字段、词表与筛选 | [public/program-majors.js](public/program-majors.js)、[public/major-vocabulary.js](public/major-vocabulary.js)、[public/program-majors-ui.js](public/program-majors-ui.js) |
+| 资格目录、别名与学生录入 | [public/education-model.js](public/education-model.js)、[public/education-catalog.js](public/education-catalog.js)、[public/education-form.js](public/education-form.js) |
+| 资格矩阵与课程成绩 | [public/qualification-matrix.js](public/qualification-matrix.js)、[public/academic-scores.js](public/academic-scores.js)、[public/academic-score-catalog.js](public/academic-score-catalog.js)、[lib/academic-scores.mjs](lib/academic-scores.mjs) |
+| 共用列宽与滚动 | [public/matrix-layout.js](public/matrix-layout.js)、[public/table-scroll.js](public/table-scroll.js)、[public/school.css](public/school.css)、[public/academic-scores.css](public/academic-scores.css) |
+| 语言表、材料、提示、通俗文案 | [public/score-table.js](public/score-table.js)、[public/material-presentation.js](public/material-presentation.js)、[public/detail-hints.js](public/detail-hints.js)、[public/plain-language.js](public/plain-language.js) |
+| 资格匹配、条件查询 | [lib/engine.mjs](lib/engine.mjs)、[lib/education.mjs](lib/education.mjs)、[lib/query.mjs](lib/query.mjs)、[lib/llm.mjs](lib/llm.mjs) |
+| 在线 PDF 提取与任务恢复 | [lib/cloud-pdf.mjs](lib/cloud-pdf.mjs)、[lib/ingest.mjs](lib/ingest.mjs)、[lib/document-workflow.mjs](lib/document-workflow.mjs) |
+| 文档整理、结构、校验升级 | [lib/document-ai.mjs](lib/document-ai.mjs)、[lib/document-schema.mjs](lib/document-schema.mjs)、[lib/document-organizer.mjs](lib/document-organizer.mjs)、[lib/document-review-version.mjs](lib/document-review-version.mjs) |
+| 更新关联、整体确认、重复保护 | [lib/program-association.mjs](lib/program-association.mjs)、[lib/document-publish.mjs](lib/document-publish.mjs)、[public/document-auto-review.js](public/document-auto-review.js)、[public/admissions-content.js](public/admissions-content.js) |
+| 架构、成绩审查及测试 | [docs/architecture.md](docs/architecture.md)、[docs/academic-score-review.md](docs/academic-score-review.md)、`tests/` |
 
-- `npm run check`：JavaScript语法、五项目seed规则及必要资源检查通过。
-- `npm test`：41项通过，包括21项引擎测试、API工作流及11项子测试、8项详情完整性测试。
-- 浏览器验证：五项目均可打开；GLA／JDP／GS／CRPS／ISSE分别有5／10／4／4／5条语言门槛。CRPS、ISSE无空后续栏。
-- 原文链接默认隐藏；CRPS开启后显示62个详细来源按钮；关闭后隐藏。完整PDF入口一直可用。
-- 材料提示支持停留、键盘与点击，手机可打开完整说明；390×844和1280px桌面布局没有页面横向溢出，宽表在自身容器内滚动。
-- 截图见 [项目总览](docs/screenshots/compact-project.png)、[成绩及材料](docs/screenshots/compact-scores.png)、[手机](docs/screenshots/compact-mobile.png)。
+遇到历史文档与当前代码矛盾时，先确认版本和用户最新要求，不能照旧记录改回早期功能。原始业务逻辑见 [docs/requirements-handoff.md](docs/requirements-handoff.md) 第 0、0A 节；其中“尚未开发”等早期阶段描述已经失效。
 
-当前部署边界：Railway线上服务已运行；线上密钥、持久化数据及解析服务以该环境实际配置为准，不从本地文件自动复制。文档OpenAI已在本机联调，条件问答模型未联调。自动整理能生成完整待核对草稿，但仍需用户整体确认；复杂资格事实保留待核实，不把模型判断当作确定资格。补充通知不会直接替换已有完整手册，需提供完整资料后整理。
+## 5. 常见接续问题
 
-原Windows启动／停止脚本本轮未改逻辑。新增更新脚本已核对BOM与调用路径；清理逻辑在SQLite测试中通过，Windows PowerShell 5.1实际执行与登录自动启动仍需本机确认。
+| 现象 | 处理方向 |
+| --- | --- |
+| 新电脑 Git 克隆／推送失败 | 核对仓库权限、该电脑登录和网络；不复制旧电脑的代理端口或临时令牌 |
+| Node 原生 SQLite 不可用 | 核对 Node 版本满足 `package.json`，并已运行 `npm ci` |
+| 本地只有 5 个项目或要求创建管理员 | 多为未连接正式库的独立 SQLite；先查网址与连接目标，不重建正式工作空间 |
+| 出现“不允许跨站请求” | 核对请求实际来源、`APP_ORIGIN` 和部署域名，不禁用安全校验 |
+| 页面未显示新改动 | 核对远端提交、对应部署、新资源和浏览器缓存，再检查功能 |
+| 待核对资料按钮不可用 | 查看明确阻挡原因、草稿结构及校验版本；保留原文和人工修改，不直接跳过校验 |
+| 新资料又产生大量同义字段 | 检查共用目录的别名映射和待归类逻辑，不删除原始路径来消除重复 |
+| 专业误归类 | 从完整词组及上下文修正共用词表，补易混词回归，不批量覆盖人工专业 |
 
-## 8. 接续修改的工作方法
+## 6. 可直接粘贴给新电脑 Codex
 
-1. 先读本文件第0、0A节，再读所需代码与 `docs/architecture.md`。涉及业务逻辑时补读原始交接第0A节。
-2. 确认当前目录、分支与未提交修改；保留用户在新电脑已有的工作。不要因旧绝对路径不存在而另建一套实现。
-3. 学校总览优先读 `school-detail.js`、资格矩阵 `qualification-matrix.js`、共用模型 `requirement-model.js`、轮次 `rounds-table.js` 与 `school.css`；路由和其他页面修改 `app.js`，同时考虑基础与compact样式覆盖。
-4. 涉及条件、门槛、版本或数据结构时检查引擎和对应回归测试。修改seed不会自动迁移现有数据库；需要数据变更时制定保留人工修改的迁移。
-5. 用真实浏览器查看改动后的页面。当前原生前端没有热更新，改代码后需要刷新；先确认新代码已经加载，再判断效果。
-6. 修改代码后做与变更相关的验证；主要回归命令是 `npm run check` 和 `npm test`。不需要为纯文案或可逆样式调整机械新增测试。
-7. 按用户最新要求，将完成的修改提交并同步到同一Git仓库，直接发布现有Railway服务，确认该提交的部署状态及线上功能后说明结果。目标见 `AGENTS.md`；禁止把真实数据库、密码、密钥或上传的私有资料加入仓库或覆盖线上数据。
-
-当前电脑曾遇到Git CLI凭据存储导致推送失败，已通过GitHub连接器完成同步，再核对远端与本地文件树一致。这是本机凭据环境问题；新电脑若常规 `git push` 正常，直接使用即可。不要把旧电脑的临时凭据处理当成项目运行依赖。
-
-## 9. 可直接粘贴给新电脑 Codex 的提示
-
-> 这是继续开发现有 SGU 选校网站的任务。先读根目录 AGENTS.md、HANDOFF.md 第0、0A、1、2、3节及 docs/architecture.md，基于当前目录D:\AI-Yang.cn\SGU继续，不另建平行实现。所有学校／项目共用三个分类的资格目录；归组仅影响展示，完整资格路径、语言成绩和原文依据须保留。六种认证合为一个字段、其他机构单列；用“可／N项可／否／待核”区分结果，未列明不等于不接受。备注单行，完整条件可通过感叹号查看。保留学生档案、人工招生规则、上传资料及版本历史。项目已在https://sgu.up.railway.app/运行；每次修改验证通过后，直接提交推送同一仓库main分支，完成Railway发布并检查线上结果，不再单独询问是否部署。本地与线上数据分别保留，不能相互覆盖。
+> 请继续开发现有 SGU 选校系统。第一步必须在我选定的本地开发目录完整克隆 https://github.com/yangdyjp-glitch/SGU.git，取得最新 main 的全部受 Git 管理的文件与历史，不用浅克隆、部分下载或另建一套功能；已有仓库先保护未提交修改，再安全更新。克隆完成后读取 AGENTS.md、HANDOFF.md 和 docs/architecture.md，核对实际代码与现有 Railway 服务状态，安装锁定依赖并验证环境。之后每次修改都在本地完成相关测试，提交推送 origin/main，并部署到现有 https://sgu.up.railway.app/，核实对应提交已上线及相关页面正常，保持本地代码、GitHub 与线上版本一致。常规提交、推送和部署已获持续授权。正式数据继续使用现有 Supabase 私有 sgu schema，保留账号、学生、项目、上传资料、人工规则和历史版本；不要用本地数据库覆盖线上，也不要重新初始化或迁移正式库。新电脑缺少登录时指导我完成官方登录，不索要明文密钥。所有展示调整继续全局适用。先完成接续检查，再按我接下来提出的需求修改。
