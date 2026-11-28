@@ -12,6 +12,7 @@ import { conciseText, renderReadableText, joinCopy } from './plain-language.js';
 import { renderAcademicScores } from './academic-scores.js';
 import { matchesMajors, getProgramMajors } from './program-majors.js';
 import { majorOptions, renderMajors } from './program-majors-ui.js';
+import { documentUrl } from './source-url.js';
 
 export const schoolHref = name => `#school/${encodeURIComponent(name)}`;
 const channelOrder=value=>/一年级|first.year|freshman/i.test(value)?0:/编入|转入|transfer/i.test(value)?2:1;
@@ -124,7 +125,7 @@ export function createSchoolOverview(name, allPrograms, ui, filters = {}) {
     return `<section class="panel section detail-section" id="detail-after"><div class="panel-head"><h2>录取与入学要求</h2><span class="muted small">按实际适用项目列出</span></div><div class="panel-body">${view.post.length?ruleRows(view.post.map(row => ({ ...row, topic: `${row.stage} · ${row.topic}` }))):'<p class="muted">资料未单列后续要求，请核对原文。</p>'}</div></section>`;
   };
   const placeholders = nav.map(([key,title])=>`<section class="panel section detail-section school-section-placeholder" id="detail-${key}" data-school-section="${key}"><div class="panel-head"><h2>${title}</h2></div><div class="panel-body"><button type="button" class="btn sm" data-load-school-section="${key}">${key==='complete'?'展开全部要求':'查看'+title}</button></div></section>`).join('');
-  const sourceLinks = documents.map(d => `<a class="btn ghost sm" href="${d.id === 'aohb27' ? '/sources/aohb27.pdf' : '/uploads/' + encodeURIComponent(d.id)}" target="_blank" rel="noopener">${documents.length === 1 ? '完整原文' : esc(d.name)} ${icon('eye')}</a>`).join('');
+  const sourceLinks = documents.map(d => `<a class="btn ghost sm" href="${documentUrl(d.id)}" target="_blank" rel="noopener">${documents.length === 1 ? '完整原文' : esc(d.name)} ${icon('eye')}</a>`).join('');
   const entrySwitch = `<div class="school-entry-bar"><a class="school-projects-label" href="${schoolLink}" data-school-section-link="projects">项目</a><div class="entry-switch" role="group" aria-label="切换申请项目与编入项目">${['application','transfer'].map(group=>`<button type="button" data-school-entry="${group}" aria-pressed="${group===entryGroup}">${entryGroupLabel(group)} <span>${counts[group]}</span></button>`).join('')}</div></div>`;
   const html = `<div class="school-detail" data-school-name="${esc(name)}" data-school-year-value="${year}" data-entry-group="${entryGroup}">
     <div class="hierarchy-breadcrumb"><a href="#programs">学校与项目</a>${icon('chevron')}<span>${esc(name)}</span></div>

@@ -1,5 +1,7 @@
 import { renderDocumentBadge, documentStatusKey } from './document-status.js';
 import { renderAutoReview } from './document-auto-review.js';
+import { documentUrl } from './source-url.js';
+export { documentUrl } from './source-url.js';
 
 const schoolAliases = new Map([
   ['waseda university', '早稻田大学'], ['早稲田大学', '早稻田大学'],
@@ -30,7 +32,6 @@ export function blankDocumentProgram(scope, sourceId) {
     sourceIds: [sourceId], coverage: ''
   };
 }
-export const documentUrl = id => id === 'aohb27' ? '/sources/aohb27.pdf' : '/uploads/' + encodeURIComponent(id);
 
 export function renderDocumentStatus(d, ui) {
   const { esc, button } = ui;

@@ -4,9 +4,10 @@ import { tuitionText } from './tuition.js';
 import { renderReadableText } from './plain-language.js';
 import { renderAcademicScores } from './academic-scores.js';
 import { renderMajors } from './program-majors-ui.js';
+import { sourceUrl } from './source-url.js';
 
 export const admissionLabels={school:'学校',year:'入学年份',name:'项目名称',channel:'招生方式',majors:'专业',paths:'学历资格',hardConditions:'身份与附加条件',language:'语言成绩',languageRequirement:'英语证明要求',waivers:'语言豁免',rounds:'申请轮次',materials:'申请材料',requirements:'全部要求',languagePolicy:'成绩有效期与形式',graduationPolicy:'资格取得时间',academicTests:'学术考试',interview:'选拔方式',tuition:'学费',combination:'同时申请与再次申请',coverage:'整理范围'};
-export const sourceUrl=source=>`${source?.sourceId==='aohb27'?'/sources/aohb27.pdf':'/uploads/'+encodeURIComponent(source?.sourceId||'')}${source?.page?'#page='+parseInt(source.page):''}`;
+export { sourceUrl } from './source-url.js';
 export function sourceLink(source,esc){return source?.sourceId?`<a class="admission-source" href="${sourceUrl(source)}" target="_blank" rel="noopener" title="${esc(source.quote||'打开原文件')}">${source.page?'原文 p.'+esc(source.page):'查看原文'}</a>`:'';}
 const setting=value=>value===null||value===undefined||value===''?'未注明':value===true?'是':value===false?'否':String(value);
 const policyLabels={'required':'必需','not-required':'明确不要求','optional':'可选','conditional':'按条件要求','unspecified':'未注明','allowed':'允许','forbidden':'不允许'};
