@@ -2,5 +2,6 @@
 .env
 .data
 .qa
+.build
 node_modules
 docs/screenshots

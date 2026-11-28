@@ -117,9 +117,8 @@ function describe(item, path, matching) {
   return (item.field === 'qualification' ? '须持有完整资格；' : '') + (detail !== '。' ? detail : '预计取得的资格须按入学节点核对。');
 }
 
-export function buildQualificationRows(programs, allPrograms = programs) {
+export function buildQualificationRows(programs, allPrograms = programs, catalogue = buildQualificationCatalog(allPrograms)) {
   const views = new Map(programs.map(p => [p.id, buildProjectView(p)]));
-  const catalogue=buildQualificationCatalog(allPrograms);
   const certifications=catalogue.filter(item=>item.field==='accreditation');
   // Each certification row keeps the entire path, including its twelve-year
   // and deadline conditions. Remove only those paths from the summary, since
@@ -214,8 +213,8 @@ function withQualificationOptions(row){return {...row,cells:row.cells.map(cell=>
 
 // Compress only the view. Each member keeps its own program status, complete
 // requirements and evidence; matching still uses the original paths above.
-export function buildQualificationDisplayRows(programs,allPrograms=programs){
-  const rows=buildQualificationRows(programs,allPrograms).map(withQualificationOptions),byId=new Map(rows.map(row=>[row.id,row]));
+export function buildQualificationDisplayRows(programs,allPrograms=programs,catalogue){
+  const rows=buildQualificationRows(programs,allPrograms,catalogue).map(withQualificationOptions),byId=new Map(rows.map(row=>[row.id,row]));
   const displayGroups=[...educationDisplayGroups.map(group=>({...group,members:[...group.members]})),{id:'university-education',label:'大学学习与学位',members:[],summary:'按项目分别核对授予机构、正式学位生身份、学习年限、学分及专业要求。'},{...unclassifiedDisplayGroup,members:[]},{id:'other-credentials',label:'其他原文证书（待归类）',group:'curriculum',members:[],summary:'尚未归入标准类型的原始证书，须核实具体资格、颁发机构及项目认可范围。'}];
   for(const row of rows.filter(row=>row.displayGroup))displayGroups.find(group=>group.id===row.displayGroup)?.members.push({id:row.id,shortLabel:row.shortLabel||row.label});
   const groupsByMember=new Map(displayGroups.flatMap(group=>group.members.map(member=>[member.id,group])));
@@ -308,7 +307,7 @@ export function renderQualificationMatrix(programs, allPrograms, ui) {
   const labels=ui.programLabel?null:buildProgramLabels(programs);
   const displayLabel=ui.programLabel||(program=>labels.get(program.id)||programLabel(program));
   const label=id=>displayLabel(programs.find(p=>p.id===id)||{id});
-  const rows = buildQualificationDisplayRows(programs, allPrograms);
+  const rows = buildQualificationDisplayRows(programs, allPrograms, ui.catalogReferences?.qualifications);
   const refs = sources => [...new Map(sources.map(source => [JSON.stringify(source), source])).values()].map(evidence).join(' ');
   const scopePrefix = group => {
     if(group.programs.length===programs.length)return '';

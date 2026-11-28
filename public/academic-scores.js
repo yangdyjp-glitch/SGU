@@ -24,8 +24,8 @@ export function groupAcademicScores(programs) {
   return [...groups.values()].map(row=>({...row,programs:[...new Set(row.programs)],sources:unique(row.sources),details:unique(row.details)}));
 }
 
-export function buildAcademicScoreTable(programs,allPrograms=programs) {
-  const catalog=buildAcademicScoreCatalog([...allPrograms,...programs]),grouped=groupAcademicScores(programs);
+export function buildAcademicScoreTable(programs,allPrograms=programs,catalog=buildAcademicScoreCatalog([...allPrograms,...programs])) {
+  const grouped=groupAcademicScores(programs);
   return catalog.map(type=>{
     const rows=grouped.filter(row=>academicScoreType(row.qualification).id===type.id).map(row=>({...row,originalQualification:row.qualification,qualification:type.label}));
     const covered=new Set(rows.flatMap(row=>row.programs));
@@ -50,7 +50,7 @@ export function academicScoreDisplay(row,kind) {
 }
 
 export function renderAcademicScores(programs,ui,applies) {
-  const {esc}=ui, sections=buildAcademicScoreTable(programs,ui.allPrograms||programs);
+  const {esc}=ui, sections=buildAcademicScoreTable(programs,ui.allPrograms||programs,ui.catalogReferences?.scores);
   const infoButton=(label,attribute)=>`<button type="button" class="info-hint" data-act="detail-info" ${attribute} aria-label="查看${esc(label)}说明" aria-haspopup="dialog"><span aria-hidden="true">i</span></button>`;
   const hint=(label,parts)=>infoButton(label,detailInfoAttribute(()=>({label,parts}),ui));
   const labels=ui.programLabel?null:buildProgramLabels(programs);

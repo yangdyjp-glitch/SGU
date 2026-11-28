@@ -22,6 +22,8 @@ import { createRequestOrigin } from './lib/request-origin.mjs';
 import { loadFile, saveFile } from './lib/file-store.mjs';
 import { cloudPDFEnabled } from './lib/cloud-pdf.mjs';
 import { sendJson, sendContent } from './lib/http-response.mjs';
+import { createSelectionCatalog } from './lib/selection-catalog.mjs';
+const selectionCatalog = createSelectionCatalog(db);
 const expectedOrigin=createRequestOrigin();
 const root=resolve('public');const port=Number(process.env.PORT||3210),host=process.env.HOST||'127.0.0.1';
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.pdf':'application/pdf','.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8'};
@@ -72,8 +74,12 @@ const server=http.createServer(async(req,res)=>{
    if(!user)fail('请先登录',401);
    if(path==='/api/auth/logout'&&req.method==='POST'){await db.prepare('DELETE FROM sessions WHERE token=?').run(hashToken(token));return send(res,200,{ok:true},{'Set-Cookie':'sgu_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});}
    if(path==='/api/bootstrap'&&req.method==='GET'){
-    const [students,programs,documents,revision,team]=await Promise.all([listStudents(),getPrograms(),getDocumentSummaries(),db.prepare("SELECT value FROM meta WHERE key='revision'").get(),db.prepare('SELECT id,name,login FROM users').all()]);
-    return send(res,200,{user:safeUser(user),csrf:user.csrf,students,programs:programs.map(presentProgramMajors),documents,revision:revision?.value,capabilities:{model:llmEnabled(),mineru:Boolean(process.env.MINERU_BIN),pdf:cloudPDFEnabled()?'cloud':process.env.MINERU_BIN?'mineru':null},team});
+    const view=url.searchParams.get('view'), target=url.searchParams.get('target')||'';
+    const catalog=['selection','school','program'].includes(view)
+      ? selectionCatalog().then(c=>c.forPage(view,target))
+      : getPrograms().then(programs=>({programs:programs.map(presentProgramMajors)}));
+    const [students,programData,documents,revision,team]=await Promise.all([listStudents(),catalog,getDocumentSummaries(),db.prepare("SELECT value FROM meta WHERE key='revision'").get(),db.prepare('SELECT id,name,login FROM users').all()]);
+    return send(res,200,{user:safeUser(user),csrf:user.csrf,students,...programData,documents,revision:revision?.value,capabilities:{combinedQuery:true,model:llmEnabled(),mineru:Boolean(process.env.MINERU_BIN),pdf:cloudPDFEnabled()?'cloud':process.env.MINERU_BIN?'mineru':null},team});
    }
    if(path==='/api/revision'&&req.method==='GET')return send(res,200,{revision:(await db.prepare("SELECT value FROM meta WHERE key='revision'").get())?.value});
    if(path==='/api/openai'&&req.method==='GET')return send(res,200,await openAIStatus());
@@ -98,7 +104,17 @@ const server=http.createServer(async(req,res)=>{
    if(path.startsWith('/api/matches/')&&req.method==='GET'){const row=await db.prepare('SELECT data FROM matches WHERE id=?').get(path.split('/').pop());if(!row)fail('匹配记录不存在',404);return send(res,200,JSON.parse(row.data));}
    if(path==='/api/combination'&&req.method==='POST')return send(res,200,checkCombination(body.selections||[],await getPrograms()));
    if(path==='/api/query/interpret'&&req.method==='POST'){const t=String(body.text||'').slice(0,2000);return send(res,200,await interpretQuery(t,parseQuery(t)));}
-   if(path==='/api/query'&&req.method==='POST'){if(body.query?.clarification)fail('请先澄清查询条件');if(body.query?.unsupported?.length)return send(res,200,{query:body.query,matched:[],uncertain:[],unsupported:body.query.unsupported,coverage:'仅查询当前已收录项目的申请要求'});return send(res,200,queryPrograms(body.query||{},await getPrograms()));}
+   if(path==='/api/query'&&req.method==='POST'){
+    let query=body.query||{};
+    if(typeof body.text==='string'){
+      const text=body.text.slice(0,2000);
+      query=await interpretQuery(text,parseQuery(text));
+      if(query.clarification)return send(res,200,{query});
+    }
+    if(query.clarification)fail('请先澄清查询条件');
+    if(query.unsupported?.length)return send(res,200,{query,matched:[],uncertain:[],unsupported:query.unsupported,coverage:'仅查询当前已收录项目的申请要求'});
+    return send(res,200,queryPrograms(query,(await selectionCatalog()).programs));
+   }
    if(path==='/api/programs'&&req.method==='POST'){
     const errors=validateProgram(body.program);if(errors.length)fail(errors.join('；'));if(typeof body.note!=='string'||body.note.trim().length<3)fail('请填写修改依据（至少3字）');if(!/^[A-Za-z0-9_-]{2,30}$/.test(body.program.id))fail('项目编号须为字母数字或短横线');
     const saved=await transaction(async()=>{

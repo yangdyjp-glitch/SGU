@@ -1,6 +1,7 @@
 .env
 .data/
 .qa/
+.build/
 /blobs/
 /.mineru-service.lock
 node_modules/

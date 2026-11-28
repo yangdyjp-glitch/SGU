@@ -36,7 +36,13 @@ function specificDepartment(value){
 function directionScope(value){
  return majorTextKey(value).replace(/^[^;；:：、]*?学群(?=[^;；]*?(?:学类|学科|\/))[:：]?/,'').replace(/^[^;；、]*?学科(?=[^;；、]*课程)/,'');
 }
+const presentedMajors = new WeakMap();
+// Bootstrap sends the current vocabulary projection. Editable drafts are separate objects.
+export function rememberPresentedMajors(programs) {
+ for(const p of programs)if(Array.isArray(p.majors))presentedMajors.set(p,normalizeMajors(p.majors));
+}
 export function getProgramMajors(program={}) {
+ if(presentedMajors.has(program))return [...presentedMajors.get(program)];
  // Reviewed values and explicit empty lists stay authoritative. Inferred labels
  // are projections, so a vocabulary correction also repairs an old projection.
  if(Object.hasOwn(program,'majors')&&program.majorsInferred!==true)return normalizeMajors(program.majors);

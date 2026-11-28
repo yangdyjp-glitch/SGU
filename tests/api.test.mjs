@@ -21,6 +21,37 @@ test('authenticated team workflow, version history, conflicts and ingestion',asy
  await t.test('invited accounts stay members and team identity uses only login',async()=>{const team=(await req('/team')).body;const r=await req('/auth/register',{login:'coworker',password:'Member26',invite:team.invite,role:'admin'});assert.equal(r.status,201);assert.equal(r.body.user.role,'member');const users=(await req('/team')).body.users;assert.equal(users.find(u=>u.login==='reviewer').role,'admin');assert.ok(users.every(u=>u.name===undefined));assert.ok((await req('/events')).body.some(e=>e.kind==='account'&&e.actor==='reviewer'&&e.subject==='reviewer'));});
  await t.test('new workspace starts empty; test data is added explicitly',async()=>{assert.equal((await req('/bootstrap')).body.students.length,0);for(const student of exampleStudents()){const r=await req('/students',{student});assert.equal(r.status,200);}});
  let boot=(await req('/bootstrap')).body;
+ await t.test('selection summaries and scoped detail preserve the original catalog and evidence',async()=>{
+  const summary=(await req('/bootstrap?view=selection')).body;
+  assert.equal(summary.catalogView,'selection');
+  assert.deepEqual(summary.programs.map(p=>p.id),boot.programs.map(p=>p.id));
+  for(const [i,p] of summary.programs.entries()){
+   const full=boot.programs[i];
+   assert.equal(p.requirements,undefined);
+   assert.deepEqual(p.majors,full.majors);
+   assert.deepEqual(p.rounds.map(r=>r.intake),full.rounds.map(r=>r.intake));
+   assert.equal(p.languageCount,full.language.length);
+  }
+  const first=boot.programs[0];
+  const school=(await req('/bootstrap?view=school&target='+encodeURIComponent(first.school))).body;
+  assert.deepEqual(school.programs.filter(p=>p.school===first.school),boot.programs.filter(p=>p.school===first.school));
+  const project=(await req('/bootstrap?view=program&target='+encodeURIComponent(first.id))).body;
+  assert.deepEqual(project.programs.find(p=>p.id===first.id),first);
+  assert.ok(project.programs.filter(p=>p.id!==first.id).every(p=>!p.requirements));
+  assert.ok(project.catalogReferences.qualifications.length&&project.catalogReferences.scores.length);
+ });
+ await t.test('one-step condition search preserves answers, clarification and unsupported conditions',async()=>{
+  for(const text of ['哪些项目接受多邻国？','2027年9月不需要面试的项目','学校排名']){
+   const query=(await req('/query/interpret',{text})).body;
+   const legacy=(await req('/query',{query})).body;
+   const combined=(await req('/query',{text})).body;
+   assert.deepEqual({...combined,answeredAt:null},{...legacy,answeredAt:null});
+  }
+  const pending=(await req('/query',{text:'只有托福成绩就能申请的学校'})).body;
+  assert.ok(pending.query.clarification);
+  assert.equal(pending.matched,undefined);
+  assert.equal((await req('/query',{query:pending.query})).status,400);
+ });
  let originalMatch;
  await t.test('matching stores a student and rule snapshot',async()=>{originalMatch=(await req('/match',{studentId:'sample-lin'})).body;assert.ok(originalMatch.id);assert.equal(originalMatch.results.length,7);assert.ok(originalMatch.results.some(r=>r.state==='conditional'));});
  await t.test('student optimistic lock prevents lost update',async()=>{const s=structuredClone(boot.students[0]);const first=await req('/students',{student:{...s,notes:'第一次修改'},expectedRevision:s.revision});assert.equal(first.status,200);const stale=await req('/students',{student:{...s,notes:'过时修改'},expectedRevision:s.revision});assert.equal(stale.status,409);assert.equal(stale.body.current.notes,'第一次修改');});
