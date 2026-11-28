@@ -13,6 +13,18 @@ test('university HTTPS originals and page references work alongside stored docum
   assert.equal(sourceUrl({sourceId:'stored-document',page:'未注明'}),'/uploads/stored-document');
 });
 
+test('TYAI-mounted document links retain the module prefix and university sources retain their origin', t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { pathname: '/sgu/' } });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'location', previous);
+    else delete globalThis.location;
+  });
+  assert.equal(documentUrl('aohb27'), '/sgu/sources/aohb27.pdf');
+  assert.equal(sourceUrl({ sourceId: 'stored-document', page: '8' }), '/sgu/uploads/stored-document#page=8');
+  assert.equal(documentUrl('https://university.example/guide.pdf'), 'https://university.example/guide.pdf');
+});
+
 test('source references cannot introduce active schemes, credentials or HTML attributes', () => {
   for(const id of ['javascript:alert(1)','http://example.com/a.pdf','https://user:secret@example.com/a.pdf','https://']) {
     assert.equal(documentUrl(id),'/uploads/'+encodeURIComponent(id));

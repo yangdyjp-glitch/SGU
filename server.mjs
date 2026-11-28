@@ -1,4 +1,6 @@
 import http from 'node:http';
+import { readTyai, oldEntry } from './lib/tyai-assertion.mjs';
+import { manageTyai, tyaiUser } from './lib/tyai-users.mjs';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -42,12 +44,21 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
  try{
   const url=new URL(req.url,'http://localhost');const path=decodeURIComponent(url.pathname);
+  const portal=readTyai(req.headers['x-tyai-identity'],'sgu',req.method,req.url);
+  if(path==='/api/tyai/identities')return send(res,200,await manageTyai(portal));
+  if(portal&&portal.kind!=='user')fail('请求用途无效',403);
+  if(!portal&&process.env.TYAI_ONLY==='1'){
+   if(req.method==='GET'&&path==='/api/auth/state')return send(res,200,{setup:false,user:null,portal:process.env.TYAI_ORIGIN});
+   if(['GET','HEAD'].includes(req.method)&&!path.startsWith('/api/')){res.writeHead(302,{Location:oldEntry('sgu',req.url),'Cache-Control':'no-store'});return res.end();}
+   fail('请通过 TYAI 登录',401);
+  }
   // Public code and styles do not need a database session lookup for every file.
   if(!path.startsWith('/api/')&&!path.startsWith('/uploads/')&&!path.startsWith('/sources/')){if(!['GET','HEAD'].includes(req.method))fail('请求方法不支持',405);return await publicFile(req,res,path);}
-  const token=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('sgu_session='))?.slice(12);const user=await sessionUser(token);const actor=user?.login||'';
+  const token=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('sgu_session='))?.slice(12);const user=portal?await tyaiUser(portal):await sessionUser(token);const actor=user?.login||'';
   if(path.startsWith('/api/')){
    const isWrite=!['GET','HEAD'].includes(req.method);
-   if(isWrite){if(!String(req.headers['content-type']).startsWith('application/json')||req.headers['x-sgu-request']!=='1')fail('无效请求来源',403);if(req.headers.origin&&req.headers.origin!==expectedOrigin(req))fail('不允许跨站请求',403);if(user&&!path.startsWith('/api/auth/')&&req.headers['x-csrf-token']!==user.csrf)fail('会话验证失败，请刷新页面',403);}
+   if(portal&&isWrite&&path.startsWith('/api/auth/'))fail('请在 TYAI 管理登录账号',403);
+   if(isWrite){if(!String(req.headers['content-type']).startsWith('application/json')||req.headers['x-sgu-request']!=='1')fail('无效请求来源',403);if(req.headers.origin&&req.headers.origin!==(portal?process.env.TYAI_ORIGIN:expectedOrigin(req)))fail('不允许跨站请求',403);if(user&&!path.startsWith('/api/auth/')&&req.headers['x-csrf-token']!==user.csrf)fail('会话验证失败，请刷新页面',403);}
    const body=isWrite?await readBody(req):null;
    if(path==='/api/auth/state'&&req.method==='GET')return send(res,200,{setup:user?false:await userCount()===0,user:user?safeUser(user):null,csrf:user?.csrf});
    if(path==='/api/auth/register'&&req.method==='POST'){
@@ -71,7 +82,7 @@ const server=http.createServer(async(req,res)=>{
     if(path.endsWith('/check'))return send(res,200,await checkOpenAIConnection());
     const status=await saveOpenAIConfig(body);await event('settings','文档自动整理',actor,{action:'更新OpenAI连接配置',model:status.model});await documentWorkflow.resumePending({includeLegacy:true});return send(res,200,status);
    }
-   if(path==='/api/team'&&req.method==='GET')return send(res,200,{users:(await db.prepare('SELECT id,login,role FROM users').all()),invite:(await db.prepare("SELECT value FROM meta WHERE key='invite'").get()).value});
+   if(path==='/api/team'&&req.method==='GET')return send(res,200,{users:(await db.prepare('SELECT id,login,role FROM users').all()),invite:portal?null:(await db.prepare("SELECT value FROM meta WHERE key='invite'").get()).value});
    if(path==='/api/students'&&req.method==='POST'){
     const s=body.student;if(!s||typeof s.name!=='string'||!s.name.trim()||s.name.length>80)fail('请填写学生姓名');if(s.birthDate&&!validDate(s.birthDate)||s.graduationDate&&!validDate(s.graduationDate))fail('学生日期格式无效');
     if(s.intake&&!/^20\d{2}-(04|09)$/.test(s.intake))fail('入学期格式无效');if(s.exams&&!Array.isArray(s.exams)||s.exams?.length>30)fail('成绩列表无效');
