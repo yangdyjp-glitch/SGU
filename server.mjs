@@ -23,9 +23,13 @@ import { loadFile, saveFile } from './lib/file-store.mjs';
 import { cloudPDFEnabled } from './lib/cloud-pdf.mjs';
 import { sendJson, sendContent } from './lib/http-response.mjs';
 import { createSelectionCatalog } from './lib/selection-catalog.mjs';
+import { createWorkspaceOverview } from './lib/workspace-overview.mjs';
 const selectionCatalog = createSelectionCatalog(db);
+const workspaceOverview = createWorkspaceOverview(db);
 const expectedOrigin=createRequestOrigin();
 const root=resolve('public');const port=Number(process.env.PORT||3210),host=process.env.HOST||'127.0.0.1';
+const startupScript = await readFile(resolve(root, 'workspace-start.js'), 'utf8');
+const startupHash = createHash('sha256').update(startupScript.replace(/\r\n?/g, '\n')).digest('base64');
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.pdf':'application/pdf','.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8'};
 const fail=(message,status=400,extra={})=>{throw Object.assign(new Error(message),{status,...extra});};
 function send(res,status,obj,extra={}){return sendJson(res.req,res,status,obj,extra);}
@@ -43,7 +47,7 @@ function rateLimit(req){const key=req.socket.remoteAddress,now=Date.now();let bu
 function safeUser(u){return {id:u.id,login:u.login,role:u.role};}
 const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');
- res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+ res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self' 'sha256-${startupHash}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
  try{
   const url=new URL(req.url,'http://localhost');const path=decodeURIComponent(url.pathname);
   const portal=readTyai(req.headers['x-tyai-identity'],'sgu',req.method,req.url);
@@ -56,6 +60,7 @@ const server=http.createServer(async(req,res)=>{
   }
   // Public code and styles do not need a database session lookup for every file.
   if(!path.startsWith('/api/')&&!path.startsWith('/uploads/')&&!path.startsWith('/sources/')){if(!['GET','HEAD'].includes(req.method))fail('请求方法不支持',405);return await publicFile(req,res,path);}
+  const authStart=performance.now();
   const token=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('sgu_session='))?.slice(12);const user=portal?await tyaiUser(portal):await sessionUser(token);const actor=user?.login||'';
   if(path.startsWith('/api/')){
    const isWrite=!['GET','HEAD'].includes(req.method);
@@ -75,11 +80,18 @@ const server=http.createServer(async(req,res)=>{
    if(path==='/api/auth/logout'&&req.method==='POST'){await db.prepare('DELETE FROM sessions WHERE token=?').run(hashToken(token));return send(res,200,{ok:true},{'Set-Cookie':'sgu_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});}
    if(path==='/api/bootstrap'&&req.method==='GET'){
     const view=url.searchParams.get('view'), target=url.searchParams.get('target')||'';
+    const readStart=performance.now();
     const catalog=['selection','school','program'].includes(view)
       ? selectionCatalog().then(c=>c.forPage(view,target))
       : getPrograms().then(programs=>({programs:programs.map(presentProgramMajors)}));
-    const [students,programData,documents,revision,team]=await Promise.all([listStudents(),catalog,getDocumentSummaries(),db.prepare("SELECT value FROM meta WHERE key='revision'").get(),db.prepare('SELECT id,name,login FROM users').all()]);
-    return send(res,200,{user:safeUser(user),csrf:user.csrf,students,...programData,documents,revision:revision?.value,capabilities:{combinedQuery:true,model:llmEnabled(),mineru:Boolean(process.env.MINERU_BIN),pdf:cloudPDFEnabled()?'cloud':process.env.MINERU_BIN?'mineru':null},team});
+    const overview=view==='selection'&&url.searchParams.get('documents')==='names'
+      ? workspaceOverview()
+      : Promise.all([listStudents(),getDocumentSummaries(),db.prepare("SELECT value FROM meta WHERE key='revision'").get(),db.prepare('SELECT id,name,login FROM users').all()])
+        .then(([students,documents,revision,team])=>({students,documents,revision:revision?.value,team}));
+    const timed=p=>p.then(value=>({value,ms:(performance.now()-readStart).toFixed(1)}));
+    const [rules,workspace]=await Promise.all([timed(catalog),timed(overview)]);
+    res.setHeader('Server-Timing',`identity;dur=${(readStart-authStart).toFixed(1)},catalog;dur=${rules.ms},overview;dur=${workspace.ms}`);
+    return send(res,200,{user:safeUser(user),csrf:user.csrf,...workspace.value,...rules.value,capabilities:{combinedQuery:true,model:llmEnabled(),mineru:Boolean(process.env.MINERU_BIN),pdf:cloudPDFEnabled()?'cloud':process.env.MINERU_BIN?'mineru':null}});
    }
    if(path==='/api/revision'&&req.method==='GET')return send(res,200,{revision:(await db.prepare("SELECT value FROM meta WHERE key='revision'").get())?.value});
    if(path==='/api/openai'&&req.method==='GET')return send(res,200,await openAIStatus());
@@ -160,6 +172,16 @@ const server=http.createServer(async(req,res)=>{
   fail('页面不存在',404);
  }catch(e){send(res,e.status||(e.code==='ENOENT'?404:500),{error:e.status?e.message:e.code==='ENOENT'?'文件不存在':'服务处理失败，请检查服务器日志',current:e.current});if(!e.status&&e.code!=='ENOENT')console.error(e);}
 });
-server.listen(port,host,()=>console.log(`SGU 工作台已启动: http://${host}:${port}`));
+let catalogPreparation = '';
+if (db.kind === 'postgres') {
+  const started = performance.now();
+  try {
+    await selectionCatalog();
+    catalogPreparation = ` · 项目目录准备 ${Math.round(performance.now() - started)} ms`;
+  } catch (error) {
+    console.warn('Catalog preparation deferred:', error.code || error.name);
+  }
+}
+server.listen(port,host,()=>console.log(`SGU 工作台已启动: http://${host}:${port}${catalogPreparation}`));
 process.on('SIGINT',()=>server.close(async()=>{await db.close();process.exit(0);}));
 process.on('SIGTERM',()=>server.close(async()=>{await db.close();process.exit(0);}));

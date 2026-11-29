@@ -1,5 +1,6 @@
 import { renderProjectDetail, setupDetailHints } from './project-detail.js';
 import { logoutTyai, openTyaiLogin, sguPath, usesTyai } from './portal.js';
+import { catalogForHash, bootstrapPath } from './bootstrap-request.js';
 import { groupSchools, createSchoolOverview, schoolHref } from './school-detail.js';
 import { mountSchoolOverview } from './school-overview.js';
 import { setupTableScrolling } from './table-scroll.js';
@@ -59,6 +60,9 @@ async function api(path, body, method, signal) {
     body: body ? JSON.stringify(body) : undefined,
     signal,
   });
+  return readApiResponse(response);
+}
+async function readApiResponse(response) {
   if (response.status === 401 && usesTyai()) openTyaiLogin();
   const result = await response.json();
   if (!response.ok) {
@@ -80,10 +84,7 @@ function showModal(title,body,wide=false){const entryGroup=$('.project-drawer [d
 function closeModal(){if($('.modal [data-dirty="true"]')&&!confirm('关闭会丢弃尚未保存的修改。继续关闭？'))return;documentLoader.cancel();reviewingDocument=null;$('#modal-root').innerHTML='';document.body.style.overflow=projectDrawer.element?'hidden':'';$('#app').inert=Boolean(projectDrawer.element);if(projectDrawer.element)projectDrawer.element.inert=false;modalReturn?.focus({preventScroll:true});studentDraft=null;editDraft=null;}
 function formError(form,message){let el=form.querySelector('.error-box');if(!el){el=document.createElement('div');el.className='error-box';el.setAttribute('role','alert');form.prepend(el);}el.textContent=message;el.scrollIntoView({block:'nearest'});}
 function routeCatalog() {
- const [page,target='']=location.hash.slice(1).split('/');
- if(!page||['students','programs','ask'].includes(page))return {view:'selection'};
- if(page==='school'||page==='program')return {view:page,target:decodeURIComponent(target)};
- return {view:'full'};
+ return catalogForHash(location.hash);
 }
 function hasCatalog({view,target}) {
  if(!data)return false;
@@ -94,8 +95,10 @@ function hasCatalog({view,target}) {
 let dataRequest=0;
 async function refreshData(scope={view:'full'},current=()=>true) {
  const request=++dataRequest;
- const params=scope.view==='full'?'':'?'+new URLSearchParams(scope);
- const fresh=await api('/bootstrap'+params);
+ const path=bootstrapPath(scope), initial=window.sguInitialBootstrap;
+ delete window.sguInitialBootstrap;
+ const started=initial?.path===sguPath('/api'+path)?await initial.response:null;
+ const fresh=started?await readApiResponse(started):await api(path);
  if(request!==dataRequest||!current())return false;
  fresh.documents=fresh.documents.map(d=>mergeDocumentSnapshot(data?.documents.find(old=>old.id===d.id),d));
  rememberPresentedMajors(fresh.programs);

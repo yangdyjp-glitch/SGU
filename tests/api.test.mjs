@@ -24,6 +24,10 @@ test('authenticated team workflow, version history, conflicts and ingestion',asy
  await t.test('selection summaries and scoped detail preserve the original catalog and evidence',async()=>{
   const summary=(await req('/bootstrap?view=selection')).body;
   assert.equal(summary.catalogView,'selection');
+  const entry=await req('/bootstrap?view=selection&documents=names');
+  assert.equal(entry.status,200);
+  assert.match(entry.headers.get('server-timing'),/catalog;dur=/);
+  assert.deepEqual(entry.body,{...summary,documents:summary.documents.map(({id,name})=>({id,name}))});
   assert.deepEqual(summary.programs.map(p=>p.id),boot.programs.map(p=>p.id));
   for(const [i,p] of summary.programs.entries()){
    const full=boot.programs[i];
