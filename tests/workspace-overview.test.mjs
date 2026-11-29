@@ -16,12 +16,13 @@ test('entry script and app request the same bootstrap for directory and deep lin
 test('document names reflect the snapshot of each workspace read through overlapping renames and deletions', async () => {
   let document = { id:'guide', stamp:'1', name:'初版' };
   let hold, resume;
-  const read = createWorkspaceOverview({kind:'postgres', prepare:()=>({get:async input=>{
+  const sampleCatalog = { snapshot:()=>({stamps:'{}',resolve:()=>({forPage:()=>({programs:[]})})}) };
+  const {read} = createWorkspaceOverview({kind:'postgres', prepare:()=>({get:async (_rules,input)=>{
     const known = JSON.parse(input);
     const documents = document ? [{ ...document, name:known[document.id] === document.stamp ? null : document.name }] : [];
     if (hold) { hold=false; await new Promise(done=>{resume=done;}); }
-    return { students:[], team:[], revision:'1', documents };
-  }})});
+    return { students:[], team:[], revision:'1', programs:[], documents };
+  }})},sampleCatalog);
   assert.deepEqual((await read()).documents,[{id:'guide',name:'初版'}]);
   hold=true;
   const earlier=read();

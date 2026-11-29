@@ -25,7 +25,7 @@ import { sendJson, sendContent } from './lib/http-response.mjs';
 import { createSelectionCatalog } from './lib/selection-catalog.mjs';
 import { createWorkspaceOverview } from './lib/workspace-overview.mjs';
 const selectionCatalog = createSelectionCatalog(db);
-const workspaceOverview = createWorkspaceOverview(db);
+const workspaceOverview = createWorkspaceOverview(db, selectionCatalog);
 const expectedOrigin=createRequestOrigin();
 const root=resolve('public');const port=Number(process.env.PORT||3210),host=process.env.HOST||'127.0.0.1';
 const startupScript = await readFile(resolve(root, 'workspace-start.js'), 'utf8');
@@ -45,6 +45,18 @@ queuePoll?.unref();
 const attempts=new Map();
 function rateLimit(req){const key=req.socket.remoteAddress,now=Date.now();let bucket=attempts.get(key);if(!bucket||now-bucket.start>600000){bucket={start:now,count:0};attempts.set(key,bucket);}if(++bucket.count>30)fail('尝试次数较多，请10分钟后重试',429);}
 function safeUser(u){return {id:u.id,login:u.login,role:u.role};}
+async function bootstrapData(view, target, documentsMode) {
+  if (view === 'selection' && documentsMode === 'names') return workspaceOverview.read();
+  const catalog = ['selection','school','program'].includes(view)
+    ? selectionCatalog.load().then(c=>c.forPage(view,target))
+    : getPrograms().then(programs=>({programs:programs.map(presentProgramMajors)}));
+  const [students, programData, documents, revision, team] = await Promise.all([
+    listStudents(), catalog, getDocumentSummaries(),
+    db.prepare("SELECT value FROM meta WHERE key='revision'").get(),
+    db.prepare('SELECT id,name,login FROM users').all(),
+  ]);
+  return { students, ...programData, documents, revision: revision?.value, team };
+}
 const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');
  res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self' 'sha256-${startupHash}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
@@ -81,17 +93,9 @@ const server=http.createServer(async(req,res)=>{
    if(path==='/api/bootstrap'&&req.method==='GET'){
     const view=url.searchParams.get('view'), target=url.searchParams.get('target')||'';
     const readStart=performance.now();
-    const catalog=['selection','school','program'].includes(view)
-      ? selectionCatalog().then(c=>c.forPage(view,target))
-      : getPrograms().then(programs=>({programs:programs.map(presentProgramMajors)}));
-    const overview=view==='selection'&&url.searchParams.get('documents')==='names'
-      ? workspaceOverview()
-      : Promise.all([listStudents(),getDocumentSummaries(),db.prepare("SELECT value FROM meta WHERE key='revision'").get(),db.prepare('SELECT id,name,login FROM users').all()])
-        .then(([students,documents,revision,team])=>({students,documents,revision:revision?.value,team}));
-    const timed=p=>p.then(value=>({value,ms:(performance.now()-readStart).toFixed(1)}));
-    const [rules,workspace]=await Promise.all([timed(catalog),timed(overview)]);
-    res.setHeader('Server-Timing',`identity;dur=${(readStart-authStart).toFixed(1)},catalog;dur=${rules.ms},overview;dur=${workspace.ms}`);
-    return send(res,200,{user:safeUser(user),csrf:user.csrf,...workspace.value,...rules.value,capabilities:{combinedQuery:true,model:llmEnabled(),mineru:Boolean(process.env.MINERU_BIN),pdf:cloudPDFEnabled()?'cloud':process.env.MINERU_BIN?'mineru':null}});
+    const workspace=await bootstrapData(view,target,url.searchParams.get('documents'));
+    res.setHeader('Server-Timing',`identity;dur=${(readStart-authStart).toFixed(1)},workspace;dur=${(performance.now()-readStart).toFixed(1)}`);
+    return send(res,200,{user:safeUser(user),csrf:user.csrf,...workspace,capabilities:{combinedQuery:true,model:llmEnabled(),mineru:Boolean(process.env.MINERU_BIN),pdf:cloudPDFEnabled()?'cloud':process.env.MINERU_BIN?'mineru':null}});
    }
    if(path==='/api/revision'&&req.method==='GET')return send(res,200,{revision:(await db.prepare("SELECT value FROM meta WHERE key='revision'").get())?.value});
    if(path==='/api/openai'&&req.method==='GET')return send(res,200,await openAIStatus());
@@ -125,7 +129,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(query.clarification)fail('请先澄清查询条件');
     if(query.unsupported?.length)return send(res,200,{query,matched:[],uncertain:[],unsupported:query.unsupported,coverage:'仅查询当前已收录项目的申请要求'});
-    return send(res,200,queryPrograms(query,(await selectionCatalog()).programs));
+    return send(res,200,queryPrograms(query,(await selectionCatalog.load()).programs));
    }
    if(path==='/api/programs'&&req.method==='POST'){
     const errors=validateProgram(body.program);if(errors.length)fail(errors.join('；'));if(typeof body.note!=='string'||body.note.trim().length<3)fail('请填写修改依据（至少3字）');if(!/^[A-Za-z0-9_-]{2,30}$/.test(body.program.id))fail('项目编号须为字母数字或短横线');
@@ -176,8 +180,8 @@ let catalogPreparation = '';
 if (db.kind === 'postgres') {
   const started = performance.now();
   try {
-    await selectionCatalog();
-    catalogPreparation = ` · 项目目录准备 ${Math.round(performance.now() - started)} ms`;
+    await Promise.all([selectionCatalog.load(), workspaceOverview.prepareSources()]);
+    catalogPreparation = ` · 项目和资料目录准备 ${Math.round(performance.now() - started)} ms`;
   } catch (error) {
     console.warn('Catalog preparation deferred:', error.code || error.name);
   }

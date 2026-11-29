@@ -7,7 +7,7 @@ test('concurrent snapshots, unchanged business versions, merges and deletions ne
  const [a,b]=seedPrograms();
  let rows=[{p:a,stamp:'11'},{p:b,stamp:'22'}],complete;
  let pause=false;
- const load=createSelectionCatalog({kind:'postgres',prepare:()=>({all:async input=>{
+ const {load}=createSelectionCatalog({kind:'postgres',prepare:()=>({all:async input=>{
   const known=JSON.parse(input);
   const reply=rows.map(({p,stamp})=>({id:p.id,stamp,data:known[p.id]===stamp?null:JSON.stringify(p)}));
   if(pause){pause=false;await new Promise(r=>{complete=r;});}
