@@ -51,7 +51,7 @@ export function mountSchoolOverview(root, overview, { openProject, onEntryChange
       if (!row.hidden) count++;
     });
     const group=overview.entryGroup==='transfer'?'编入项目':'申请项目';
-    root.querySelector('[data-school-project-count]').textContent = term ? `找到 ${count} / ${overview.programs.length} 个项目 · 下方仍显示全部${group}` : `全部 ${overview.programs.length} 个${group}${overview.programs.length>8?' · 列表内可滚动查看':''}`;
+    root.querySelector('[data-school-project-count]').textContent = term ? `找到 ${count} / ${overview.offeringCount} 个项目 · 下方仍显示全部${group}` : `全部 ${overview.offeringCount} 个${group}${overview.offeringCount>8?' · 列表内可滚动查看':''}`;
     root.querySelector('.school-project-empty').classList.toggle('hidden', count > 0);
   }
   root.addEventListener('click', click);

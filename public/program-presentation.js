@@ -1,6 +1,7 @@
 // Presentation only: channel, IDs and admission rules remain on each record.
 import { programAbbreviation } from './program-abbreviations.js';
 import { compactSubject } from './program-short-names.js';
+import { groupOfferings, offeringCountText } from './catalog-offerings.js';
 const clean = value => String(value || '').trim().replace(/\s+/g, ' ');
 export const programCode = p => programAbbreviation(p) || compactSubject(p,programSubjectName(p)).abbreviation;
 export const programOriginalTitle = p => [...new Set([p.name, p.englishName, p.channel, p.code].map(clean).filter(Boolean))].join(' · ');
@@ -160,8 +161,9 @@ export function renderProgramScope(ids, programs, ui) {
   const { esc } = ui, labels=ui.programLabel?null:buildProgramLabels(programs), label = ui.programLabel || (p=>labels.get(p.id));
   if (!selected.length) return '<span class="muted">适用项目待核实</span>';
   const links = selected.map(p => `<a href="#program/${esc(p.id)}" title="${esc(programOriginalTitle(p))}">${esc(label(p))}</a>`).join('');
-  if (selected.length === programs.length && selected.length <= 8) return `<span class="scope-all">${selected.length === 1 ? esc(label(selected[0])) : `全部 ${selected.length} 项目`}</span>`;
+  const grouped = groupOfferings(selected).length < selected.length;
+  if (selected.length === programs.length && selected.length <= 8 && !grouped) return `<span class="scope-all">${selected.length === 1 ? esc(label(selected[0])) : `全部 ${selected.length} 项目`}</span>`;
   if (selected.length <= 2 && selected.every(p => label(p).length <= 24)) return `<span class="scope-programs">${links}</span>`;
   const expandedLinks=selected.map(p=>`<a href="#program/${esc(p.id)}" title="${esc(programOriginalTitle(p))}"><strong>${esc(label(p))}</strong></a>`).join('');
-  return `<details class="program-scope"><summary>${selected.length === programs.length ? '全部' : '适用'} ${selected.length} 个项目</summary><div class="scope-programs">${expandedLinks}</div></details>`;
+  return `<details class="program-scope"><summary>${selected.length === programs.length ? '全部' : '适用'} ${offeringCountText(selected)}</summary><div class="scope-programs">${expandedLinks}</div></details>`;
 }

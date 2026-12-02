@@ -13,29 +13,26 @@ import { renderAcademicScores } from './academic-scores.js';
 import { matchesMajors, getProgramMajors } from './program-majors.js';
 import { majorOptions, renderMajors } from './program-majors-ui.js';
 import { documentUrl } from './source-url.js';
+import { groupOfferings, isListedProgram } from './catalog-offerings.js';
 
 export const schoolHref = name => `#school/${encodeURIComponent(name)}`;
 const channelOrder=value=>/一年级|first.year|freshman/i.test(value)?0:/编入|转入|transfer/i.test(value)?2:1;
 export function groupSchools(programs) {
   const schools = new Map();
   for (const p of programs) {
+    if (!isListedProgram(p)) continue;
     if (!schools.has(p.school)) schools.set(p.school, { name: p.school, programs: [] });
     schools.get(p.school).programs.push(p);
   }
   for (const school of schools.values()) {
     school.programs.sort((a,b)=>channelOrder(a.channel)-channelOrder(b.channel));
-    const offerings = new Map();
     const names=buildProgramNames(school.programs),titles=buildProgramTitles(school.programs,{contextual:false});
-    for (const p of school.programs) {
-      const key = JSON.stringify([p.code, p.name, p.channel]);
-      if (!offerings.has(key)) {
-        const name=names.get(p.id),code=programCode(p);
-        offerings.set(key,{code,name,title:titles.get(p.id),programs:[]});
-      }
-      offerings.get(key).programs.push(p);
-    }
     const channels=rows=>[...new Set(rows.map(p=>p.channel).filter(Boolean))].sort((a,b)=>channelOrder(a)-channelOrder(b));
-    school.offerings=[...offerings.values()].map(group=>({...group,entry:programEntryLabel(group.programs[0]),channels:channels(group.programs)}));
+    school.offerings = groupOfferings(school.programs, { acrossYears:true }).map(records => {
+      const p = records[0], name = p.catalogOffering?.name;
+      return { code:programCode(p), name:name || names.get(p.id), title:name || titles.get(p.id),
+        programs:records, channels:channels(records), entry:[...new Set(records.map(programEntryLabel))].join(' / ') };
+    });
     school.channels=[...new Set(school.programs.map(schoolViewGroup).filter(Boolean))];
   }
   return [...schools.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
@@ -79,22 +76,51 @@ export function buildSchoolView(programs) {
 }
 
 export function schoolYearPrograms(name, allPrograms, filters = {}) {
-  const schoolPrograms = allPrograms.filter(p => p.school === name);
+  const schoolPrograms = allPrograms.filter(p => p.school === name && isListedProgram(p));
   const years = [...new Set(schoolPrograms.map(p => p.year))].sort((a, b) => b - a);
   const year = years.includes(Number(filters.year)) ? Number(filters.year) : years[0];
   const yearPrograms = schoolPrograms.filter(p => p.year === year).sort((a,b)=>channelOrder(a.channel)-channelOrder(b.channel)||a.name.localeCompare(b.name,'zh-CN')||a.channel.localeCompare(b.channel,'zh-CN'));
   const entryGroup = filters.entryGroup === 'transfer' ? 'transfer' : 'application';
   const major=filters.major||'',majorPrograms=yearPrograms.filter(p=>matchesMajors(p,major));
+  const allOfferings = groupOfferings(majorPrograms);
   const counts = { application:0, transfer:0 };
-  majorPrograms.forEach(p=>counts[programEntryGroup(p)]++);
-  return { years, year, entryGroup, counts, major, majorChoices:majorOptions(schoolPrograms), programs:majorPrograms.filter(p=>programEntryGroup(p)===entryGroup) };
+  for (const records of allOfferings) {
+    for (const group of new Set(records.map(programEntryGroup))) counts[group]++;
+  }
+  return { years, year, entryGroup, counts, total:allOfferings.length, major, majorChoices:majorOptions(schoolPrograms), programs:majorPrograms.filter(p=>programEntryGroup(p)===entryGroup) };
+}
+
+function renderOfferingRow(records, rowTitles, labels, selectedCompare, { esc, icon }) {
+  const offering = records[0].catalogOffering;
+  const search = records.flatMap(p => [p.name, p.code, p.englishName, p.direction, p.channel, ...getProgramMajors(p),
+    programFullName(p), programEntryLabel(p), rowTitles.get(p.id), labels.get(p.id), p.catalogOffering?.track]);
+  const terms = [offering?.name, offering?.englishName, ...search].join(' ').toLowerCase();
+  function cells(p, nested) {
+    let title = renderProgramOverviewName(p, rowTitles.get(p.id), esc);
+    if (offering?.name) {
+      const main = nested ? p.catalogOffering.track || p.name : offering.name;
+      const sub = nested ? '' : p.catalogOffering.track || offering.englishName;
+      title = `<span class="school-project-name"><strong class="program-short-name">${esc(main)}</strong>${sub ? `<span class="program-full-name">${esc(sub)}</span>` : ''}</span>`;
+    }
+    const intakes = [...new Set(p.rounds.map(r => r.intake).filter(Boolean))];
+    return `<td><a class="school-project-link" href="#program/${esc(p.id)}" title="${esc(programOriginalTitle(p))}">${title}${icon('chevron')}</a>${renderMajors(p,esc)}</td>
+      <td><span class="project-entry" title="${esc(p.channel)}">${esc(programEntryLabel(p))}</span></td>
+      <td>${intakes.map(esc).join(' / ')}</td><td>v${esc(p.version)}</td>
+      <td><input type="checkbox" data-compare="${esc(p.id)}" aria-label="比较${esc(labels.get(p.id))}" ${selectedCompare.has(p.id) ? 'checked' : ''}></td>`;
+  }
+  if (records.length === 1) return `<tr data-school-project="${esc(terms)}">${cells(records[0],false)}</tr>`;
+  return `<tr data-school-project="${esc(terms)}"><td colspan="5"><details class="offering-records">
+    <summary><strong>${esc(offering.name)}</strong><span class="muted small">${records.length} 条招生记录</span></summary>
+    <table aria-label="${esc(offering.name)}的招生记录"><thead><tr><th>方向 / 通道</th><th>申请类型</th><th>入学期</th><th>版本</th><th>比较</th></tr></thead>
+    <tbody>${records.map(p => `<tr>${cells(p,true)}</tr>`).join('')}</tbody></table></details></td></tr>`;
 }
 
 export function createSchoolOverview(name, allPrograms, ui, filters = {}) {
   const { esc, icon, button, evidence, showSources = false, selectedCompare = new Set() } = ui;
-  const { years, year, programs, entryGroup, counts, major, majorChoices } = schoolYearPrograms(name, allPrograms, filters);
+  const { years, year, programs, entryGroup, counts, total, major, majorChoices } = schoolYearPrograms(name, allPrograms, filters);
   if (!years.length) return { html:'<div class="empty">尚未收录该学校的项目。</div>', programs, renderSection:()=>'' };
   const groupName = entryGroupLabel(entryGroup);
+  const offerings = groupOfferings(programs);
   const labels = buildProgramLabels(programs);
   const titles = buildProgramTitles(programs), rowTitles=buildProgramTitles(programs,{contextual:false});
   const infoStore = new Map();
@@ -129,16 +155,16 @@ export function createSchoolOverview(name, allPrograms, ui, filters = {}) {
   const entrySwitch = `<div class="school-entry-bar"><a class="school-projects-label" href="${schoolLink}" data-school-section-link="projects">项目</a><div class="entry-switch" role="group" aria-label="切换申请项目与编入项目">${['application','transfer'].map(group=>`<button type="button" data-school-entry="${group}" aria-pressed="${group===entryGroup}">${entryGroupLabel(group)} <span>${counts[group]}</span></button>`).join('')}</div></div>`;
   const html = `<div class="school-detail" data-school-name="${esc(name)}" data-school-year-value="${year}" data-entry-group="${entryGroup}">
     <div class="hierarchy-breadcrumb"><a href="#programs">学校与项目</a>${icon('chevron')}<span>${esc(name)}</span></div>
-    <section class="panel section school-heading"><div class="school-title"><div><h1>${esc(name)}</h1><p>${year} 入学 · ${groupName} ${programs.length} 个</p></div><div class="school-controls"><label>专业<select data-school-major>${majorChoices.map(([value,label])=>`<option value="${esc(value)}" ${value===major?'selected':''}>${esc(label)}</option>`).join('')}</select></label><label>入学年份<select data-school-year>${years.map(value => `<option value="${value}" ${value === year ? 'selected' : ''}>${value} 年</option>`).join('')}</select></label>${programs.length?button(icon('compare') + ' 比较所选项目 <span data-compare-count>'+programs.filter(p=>selectedCompare.has(p.id)).length+'</span>', 'compare-programs', '', 'sm')+button('清空选择','clear-compare','','ghost sm'):''}</div></div>
+    <section class="panel section school-heading"><div class="school-title"><div><h1>${esc(name)}</h1><p>${year} 入学 · 共 ${total} 个项目${total === offerings.length ? '' : ` · ${groupName} ${offerings.length} 个`}</p></div><div class="school-controls"><label>专业<select data-school-major>${majorChoices.map(([value,label])=>`<option value="${esc(value)}" ${value===major?'selected':''}>${esc(label)}</option>`).join('')}</select></label><label>入学年份<select data-school-year>${years.map(value => `<option value="${value}" ${value === year ? 'selected' : ''}>${value} 年</option>`).join('')}</select></label>${programs.length?button(icon('compare') + ' 比较所选项目 <span data-compare-count>'+programs.filter(p=>selectedCompare.has(p.id)).length+'</span>', 'compare-programs', '', 'sm')+button('清空选择','clear-compare','','ghost sm'):''}</div></div>
     </section>
     <nav class="rule-nav school-overview-nav" aria-label="学校要求导航">${entrySwitch}<div class="school-section-links">${nav.map(([key, title]) => `<a href="${schoolLink}/${key}" data-school-section-link="${key}">${title}</a>`).join('')}</div></nav>
-    ${programs.length?`<section class="panel section school-projects" id="detail-projects"><div class="toolbar"><label class="search">${icon('search')}<input data-school-project-search aria-label="搜索本校项目" placeholder="搜索项目、专业或申请类型"></label><span class="muted small" data-school-project-count>全部 ${programs.length} 个${groupName}${programs.length>8?' · 列表内可滚动查看':''}</span></div>
-      <div class="table-wrap school-project-scroll ${programs.length>8?'many-projects':''}" tabindex="0" aria-label="本年度筛选后的项目列表"><table class="school-program-table"><thead><tr><th>项目 / 专业</th><th>申请类型</th><th>入学期</th><th>版本</th><th>比较</th></tr></thead><tbody>${programs.map(p => `<tr data-school-project="${esc([p.name,p.code,p.englishName,p.direction,p.channel,...getProgramMajors(p),programFullName(p),programEntryLabel(p),rowTitles.get(p.id),label(p.id)].join(' ').toLowerCase())}"><td><a class="school-project-link" href="#program/${esc(p.id)}" title="${esc(programOriginalTitle(p))}">${renderProgramOverviewName(p,rowTitles.get(p.id),esc)}${icon('chevron')}</a>${renderMajors(p,esc)}</td><td><span class="project-entry" title="${esc(p.channel)}">${esc(programEntryLabel(p))}</span></td><td>${[...new Set(p.rounds.map(r => r.intake))].map(esc).join(' / ')}</td><td>v${esc(p.version)}</td><td><input type="checkbox" data-compare="${esc(p.id)}" aria-label="比较${esc(label(p.id))}" ${selectedCompare.has(p.id) ? 'checked' : ''}></td></tr>`).join('')}</tbody></table></div><p class="school-project-empty hidden">没有找到项目；清空搜索可查看当前专业的全部项目。</p>
-      <div class="source-panel"><div class="source-summary"><strong>原文与版本</strong><span>下方全部内容对应当前 ${programs.length} 个${groupName}。</span></div><div class="source-actions"><button type="button" class="source-switch" role="switch" aria-checked="${showSources}" data-act="toggle-sources"><span>显示原文出处</span><span class="switch-track" aria-hidden="true"></span></button>${documents.length>2?`<details class="school-source-list"><summary>完整原文（${documents.length} 份）</summary><div>${sourceLinks}</div></details>`:sourceLinks}</div></div>
+    ${programs.length?`<section class="panel section school-projects" id="detail-projects"><div class="toolbar"><label class="search">${icon('search')}<input data-school-project-search aria-label="搜索本校项目" placeholder="搜索项目、专业或申请类型"></label><span class="muted small" data-school-project-count>全部 ${offerings.length} 个${groupName}${offerings.length>8?' · 列表内可滚动查看':''}</span></div>
+      <div class="table-wrap school-project-scroll ${offerings.length>8?'many-projects':''}" tabindex="0" aria-label="本年度筛选后的项目列表"><table class="school-program-table"><thead><tr><th>项目 / 专业</th><th>申请类型</th><th>入学期</th><th>版本</th><th>比较</th></tr></thead><tbody>${offerings.map(records => renderOfferingRow(records, rowTitles, labels, selectedCompare, ui)).join('')}</tbody></table></div><p class="school-project-empty hidden">没有找到项目；清空搜索可查看当前专业的全部项目。</p>
+      <div class="source-panel"><div class="source-summary"><strong>原文与版本</strong><span>下方全部内容对应当前 ${offerings.length} 个${groupName}。</span></div><div class="source-actions"><button type="button" class="source-switch" role="switch" aria-checked="${showSources}" data-act="toggle-sources"><span>显示原文出处</span><span class="switch-track" aria-hidden="true"></span></button>${documents.length>2?`<details class="school-source-list"><summary>完整原文（${documents.length} 份）</summary><div>${sourceLinks}</div></details>`:sourceLinks}</div></div>
     </section>`:`<section class="panel section" id="detail-projects"><div class="empty"><strong>${major?'没有符合所选专业的'+groupName:year+' 年尚未收录'+groupName}</strong><p>可选择全部专业、切换到${entryGroupLabel(entryGroup==='transfer'?'application':'transfer')}，或查看其他入学年份。</p></div></section>`}
     ${ui.deferSections?placeholders:nav.map(([key])=>renderSection(key)).join('')}
   </div>`;
-  return { html, programs, labels, titles, entryGroup, renderSection, resolveInfo };
+  return { html, programs, offeringCount:offerings.length, labels, titles, entryGroup, renderSection, resolveInfo };
 }
 
 export function renderSchoolDetail(name, allPrograms, ui, filters = {}) {

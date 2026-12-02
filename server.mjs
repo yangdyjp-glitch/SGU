@@ -5,7 +5,6 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { db,now,transaction,event,getPrograms,getProgram,getProgramVersions,listStudents,getStudent,saveStudent,saveProgram,passwordHash,passwordVerify,newSession,sessionUser,hashToken,getDocuments,getDocument,getDocumentSummaries,saveDocument } from './lib/store.mjs';
-import { presentProgramMajors } from './public/program-majors.js';
 import { matchAll,checkCombination,validateProgram,validDate } from './lib/engine.mjs';
 import { validateStudentEducation } from './lib/education.mjs';
 import { parseQuery,queryPrograms,parseStudentText } from './lib/query.mjs';
@@ -47,9 +46,8 @@ function rateLimit(req){const key=req.socket.remoteAddress,now=Date.now();let bu
 function safeUser(u){return {id:u.id,login:u.login,role:u.role};}
 async function bootstrapData(view, target, documentsMode) {
   if (view === 'selection' && documentsMode === 'names') return workspaceOverview.read();
-  const catalog = ['selection','school','program'].includes(view)
-    ? selectionCatalog.load().then(c=>c.forPage(view,target))
-    : getPrograms().then(programs=>({programs:programs.map(presentProgramMajors)}));
+  const catalogView = ['selection','school','program'].includes(view) ? view : 'full';
+  const catalog = selectionCatalog.load().then(c=>c.forPage(catalogView,target));
   const [students, programData, documents, revision, team] = await Promise.all([
     listStudents(), catalog, getDocumentSummaries(),
     db.prepare("SELECT value FROM meta WHERE key='revision'").get(),
@@ -114,7 +112,7 @@ const server=http.createServer(async(req,res)=>{
    }
    if(path==='/api/student-text'&&req.method==='POST')return send(res,200,parseStudentText(String(body.text||'').slice(0,20000)));
    if(path==='/api/match'&&req.method==='POST'){
-    const snapshot=await transaction(async()=>{const student=await getStudent(body.studentId);if(!student)fail('学生不存在',404);const programs=await getPrograms(),results=matchAll(student,programs,{simulation:Boolean(body.simulation)}),id=randomUUID();const snapshot={id,student,programs,results,actor,createdAt:now(),simulation:Boolean(body.simulation)};await db.prepare('INSERT INTO matches VALUES(?,?,?,?,?)').run(id,student.id,JSON.stringify(snapshot),actor,snapshot.createdAt);await event('match',student.name,actor,{matchId:id});return snapshot;});return send(res,200,snapshot);
+    const snapshot=await transaction(async()=>{const student=await getStudent(body.studentId);if(!student)fail('学生不存在',404);const programs=(await selectionCatalog.load()).programs,results=matchAll(student,programs,{simulation:Boolean(body.simulation)}),id=randomUUID();const snapshot={id,student,programs,results,actor,createdAt:now(),simulation:Boolean(body.simulation)};await db.prepare('INSERT INTO matches VALUES(?,?,?,?,?)').run(id,student.id,JSON.stringify(snapshot),actor,snapshot.createdAt);await event('match',student.name,actor,{matchId:id});return snapshot;});return send(res,200,snapshot);
    }
    if(path==='/api/matches'&&req.method==='GET'){const id=url.searchParams.get('studentId');return send(res,200,(await db.prepare('SELECT id,student_id,data,actor,created_at FROM matches ORDER BY created_at DESC LIMIT 200').all()).filter(r=>!id||r.student_id===id).map(r=>{const d=JSON.parse(r.data);return {id:r.id,studentId:r.student_id,name:d.student.name,actor:r.actor,createdAt:r.created_at,counts:Object.fromEntries(['pass','conditional','unknown','fail'].map(s=>[s,d.results.filter(x=>x.state===s).length])),simulation:d.simulation};}));}
    if(path.startsWith('/api/matches/')&&req.method==='GET'){const row=await db.prepare('SELECT data FROM matches WHERE id=?').get(path.split('/').pop());if(!row)fail('匹配记录不存在',404);return send(res,200,JSON.parse(row.data));}
