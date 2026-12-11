@@ -1,0 +1,813 @@
+@import "./account-footer.css";
+@import "./rail-theme.css";
+
+.sgu .workspace:has(.ty-topbar) .school-detail>.hierarchy-breadcrumb {
+  display: none;
+}
+
+@font-face {
+  font-family: "Group Serif";
+  src: url("./group-ui.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: NumTNR;
+  src: local("Times New Roman");
+  font-weight: 400 900;
+  unicode-range: U+0030-0039,U+002B-002E,U+0025,U+00A5,U+FFE5;
+}
+
+:root {
+  --paper: #fff;
+  --bg: #f5f7f7;
+  --ink: #192931;
+  --text: #303f47;
+  --second: #53646a;
+  --muted: #617177;
+  --line: #dce3e4;
+  --faint: #e8edee;
+  --serif: NumTNR,"Noto Serif SC Variable",Georgia,SimSun,serif;
+}
+
+.sgu {
+  --accent: #215c49;
+  --dk: #184f3d;
+  --soft: #e9f3ee;
+  --dark-soft: #dfeee5;
+  --tint-border: #c5dace;
+  --light: #f4f8f5;
+  --pine: #215c49;
+  --mint: #e9f3ee;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 500 14px/1.45 var(--serif);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+body button,body input,body select {
+  font-family: var(--serif);
+}
+
+.ty-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ty-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font-style: normal;
+}
+
+.ty-group-brand {
+  height: 86px;
+  display: flex;
+  align-items: center;
+  padding-left: 11px;
+  flex: none;
+}
+
+.ty-group-brand img {
+  width: 131px;
+  height: auto;
+  display: block;
+}
+
+.sgu .sidebar .ty-badge {
+  background: var(--rail-badge);
+  color: var(--rail-title);
+  border: 1px solid var(--rail-badge-line);
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  height: 90px;
+  flex: none;
+  border-radius: 8px;
+  padding: 11px 15px;
+  text-decoration: none;
+}
+
+.ty-badge>div {
+  z-index: 1;
+}
+
+.ty-badge strong {
+  display: block;
+  font-weight: 650;
+  font-size: 29px;
+  line-height: 1.12;
+  letter-spacing: -.85px;
+}
+
+.ty-badge span {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+
+.ty-badge img {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 91px;
+  height: 91px;
+  object-fit: contain;
+}
+
+.ty-nav-heading,.sgu .sidebar>.nav-title {
+  font-weight: 550;
+  letter-spacing: .10em;
+  color: var(--rail-muted);
+  font-size: 12px;
+  margin: 19px 12px 8px;
+  padding: 0;
+}
+
+.ty-topbar,.sgu .topbar.ty-topbar {
+  height: 62px;
+  min-height: 62px;
+  flex: none;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fbfcfc;
+  border-bottom: 1px solid var(--line);
+  gap: 15px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.ty-crumb,.ty-day {
+  display: flex;
+  align-items: center;
+  color: var(--second);
+  font-size: 13px;
+  gap: 11px;
+}
+
+.ty-crumb svg {
+  color: #8e9da2;
+}
+
+.ty-crumb>svg:first-child {
+  color: #566b73;
+}
+
+.ty-crumb strong,.ty-crumb>span:last-child {
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.ty-day {
+  gap: 8px;
+}
+
+.ty-date {
+  font-size: 14px;
+}
+
+.ty-heading-text h1,.sgu .school-title h1 {
+  margin: 0;
+  color: var(--ink);
+  font: 700 36px/1.25 var(--serif);
+  letter-spacing: .022em;
+}
+
+.ty-subtitle,.sgu .school-title .ty-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 5px 0 0;
+  color: var(--second);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.ty-subtitle>[lang],.ty-subtitle .ty-en {
+  font: 500 14px/19px "Noto Serif SC Variable",Georgia,serif;
+}
+
+.ty-subtitle>span+span {
+  font-size: 12px;
+  padding-left: 13px;
+  border-left: 1px solid #d6dfe0;
+}
+
+.sgu #app {
+  min-height: 100vh;
+}
+
+.sgu .shell {
+  grid-template-columns: 218px minmax(0,1fr);
+}
+
+.sgu .sidebar {
+  width: 218px;
+  border-right: 1px solid var(--rail-line);
+  padding: 0 15px;
+  background: var(--rail-bg);
+  color: var(--rail-text);
+  box-shadow: none;
+}
+
+.sgu .sidebar .ty-badge {
+  padding: 11px 15px;
+  gap: 0;
+}
+
+@media (max-width: 620px) {
+  .sgu .sidebar > .ty-account { display: none; }
+}
+
+.sgu .sidebar .ty-badge strong {
+  font: 650 29px/1.12 var(--serif);
+  letter-spacing: -.85px;
+}
+
+.sgu .sidebar nav {
+  display: grid;
+  gap: 2px;
+}
+
+.sgu .sidebar .nav a,.sgu .sidebar .ty-settings {
+  padding: 0 12px;
+  min-height: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--rail-text);
+  text-decoration: none;
+}
+
+.sgu .sidebar .nav a svg,.sgu .sidebar .ty-settings svg {
+  width: 18px;
+  height: 18px;
+  color: var(--rail-icon);
+}
+
+.sgu .sidebar .nav a.active,.sgu .sidebar .ty-settings[aria-current=page] {
+  background: var(--rail-active);
+  color: var(--rail-title);
+  font-weight: 700;
+}
+
+.sgu .sidebar :is(.nav a.active,.ty-settings[aria-current=page]) svg {
+  color: var(--rail-accent);
+}
+
+.sgu .sidebar .nav a:not(.active):hover,.sgu .sidebar .ty-settings:not([aria-current=page]):hover {
+  color: var(--rail-title);
+  background: var(--rail-hover);
+}
+
+@media (min-width: 981px) {
+  .sgu .sidebar :is(.nav a, .ty-settings)[aria-current=page]::after {
+    content: "";
+    flex: none;
+    width: 5px;
+    height: 5px;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--rail-accent);
+  }
+}
+
+.sgu .ty-management {
+  margin-top: 16px;
+  padding-top: 0;
+  border-top: 1px solid var(--rail-line);
+}
+
+.sgu .ty-management .ty-nav-heading {
+  margin-top: 13px;
+}
+
+.sgu .workspace {
+  background: var(--bg);
+}
+
+.sgu .workspace .main {
+  width: 100%;
+  margin: 0;
+  padding: 24px 32px 28px;
+  max-width: none;
+}
+
+.sgu .ty-crumb>svg {
+  width: 12px;
+  height: 12px;
+}
+
+.sgu .ty-crumb>svg:first-child {
+  width: 16px;
+  height: 16px;
+}
+
+.sgu .ty-crumb>a {
+  font-size: 13px;
+  color: #406253;
+  text-decoration: underline;
+  text-decoration-color: #b3c6ba;
+  text-underline-offset: 3px;
+}
+
+.sgu .ty-crumb>span:last-child {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.sgu .school-detail>.school-heading {
+  border: 0;
+  box-shadow: none;
+  background: none;
+  border-radius: 0;
+  margin: 0 0 22px;
+  overflow: visible;
+}
+
+.sgu .school-title {
+  min-height: 72px;
+  padding: 0;
+  gap: 18px;
+}
+
+.sgu .school-title h1 {
+  font: 700 36px/1.25 var(--serif);
+  letter-spacing: .022em;
+}
+
+.sgu .school-controls {
+  gap: 9px;
+  align-items: flex-end;
+}
+
+.sgu .school-controls label {
+  font-size: 12px;
+  line-height: 15px;
+  gap: 4px;
+  display: flex;
+  flex-direction: column;
+  color: var(--second);
+}
+
+.sgu .school-controls select,.sgu .school-controls button {
+  font-family: var(--serif);
+  height: 36px;
+  min-height: 36px;
+  border-radius: 6px;
+  box-shadow: none;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.sgu .school-controls select {
+  max-width: 155px;
+  min-width: 98px;
+  padding: 0 25px 0 10px;
+  border: 1px solid #cbd6d2;
+  color: #384b42;
+  background-color: white;
+}
+
+.sgu .school-controls .btn {
+  color: var(--dk);
+  border: 1px solid #c8d7cd;
+  background: white;
+  font-weight: 600;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sgu .school-controls button[data-act=compare-programs] {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+
+.sgu [data-compare-count] {
+  padding-left: 7px;
+  border-left: 1px solid #ffffff65;
+  margin-left: 4px;
+}
+
+.sgu .panel,.sgu .school-overview-nav {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.sgu .school-overview-nav {
+  position: sticky;
+  top: 62px;
+  margin: 0 0 15px;
+  padding: 0;
+  overflow: visible;
+}
+
+.sgu .school-entry-bar {
+  padding: 9px 18px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 51px;
+  background: #fff;
+  border-radius: 9px 9px 0 0;
+}
+
+.sgu .school-projects-label {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 680;
+}
+
+.sgu .entry-switch {
+  height: 32px;
+  min-height: 0;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  background: #f4f7f5;
+  border: 1px solid #dce5df;
+  border-radius: 6px;
+  gap: 2px;
+}
+
+.sgu .entry-switch button {
+  min-height: 0;
+  height: 26px;
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: #53675c;
+  box-shadow: none;
+}
+
+.sgu .entry-switch button[aria-pressed=true] {
+  background: var(--soft);
+  color: var(--dk);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px #cadacf;
+}
+
+.sgu .entry-switch button>span {
+  font-family: var(--serif);
+  font-size: 12px;
+  min-width: 16px;
+  padding: 0 4px;
+}
+
+.sgu .school-section-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  min-height: 39px;
+  border-top: 1px solid var(--faint);
+  gap: 7px;
+}
+
+.sgu .school-section-links a {
+  padding: 5px 6px;
+  color: #465c50;
+  box-shadow: none;
+  font-size: 13px;
+  background: transparent;
+}
+
+.sgu .school-section-links a:hover {
+  background: var(--soft);
+}
+
+.sgu #detail-projects {
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.sgu #detail-projects .toolbar {
+  flex-wrap: nowrap;
+  height: 58px;
+  min-height: 0;
+  justify-content: flex-start;
+  gap: 13px;
+  padding: 0 20px;
+  background: #fff;
+}
+
+.sgu #detail-projects .toolbar>.search {
+  margin-left: auto;
+  max-width: 275px;
+  height: 34px;
+  min-height: 0;
+  background: #fafbfb;
+  border: 1px solid #d7dfe0;
+  border-radius: 6px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+}
+
+.sgu #detail-projects .toolbar .search input {
+  font-size: 13px;
+  padding: 0;
+  min-height: 0;
+}
+
+.sgu #detail-projects .toolbar>[data-school-project-count] {
+  color: var(--second);
+  font-size: 12px;
+  order: 0;
+}
+
+.sgu .toolbar .search svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sgu .school-program-table thead th {
+  background: #f3f6f6;
+  color: #4c6064;
+  height: 38px;
+  font: 600 13px var(--serif);
+  padding: 6px 12px;
+  box-shadow: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.sgu .school-program-table td {
+  padding: 11px 12px;
+  height: 78px;
+  color: var(--text);
+  font-size: 14px;
+  border-bottom: 0;
+}
+
+.sgu .school-program-table th:first-child,.sgu .school-program-table td:first-child {
+  padding-left: 20px;
+}
+
+.sgu .school-program-table th:first-child {
+  width: 45%;
+}
+
+.sgu .school-program-table th:nth-child(2) {
+  width: 23%;
+}
+
+.sgu .school-program-table th:nth-child(3) {
+  width: 16%;
+}
+
+.sgu .school-program-table th:nth-child(4) {
+  width: 8%;
+}
+
+.sgu .school-program-table th:nth-child(5) {
+  width: 8%;
+}
+
+.sgu .school-project-link {
+  gap: 8px !important;
+  color: var(--accent);
+  font-weight: 650;
+  width: max-content;
+  max-width: 100%;
+  text-decoration: none;
+}
+
+.sgu .school-project-link .program-short-name {
+  color: var(--accent);
+  font-size: 16px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: #9ebbad;
+}
+
+.sgu .school-project-link .program-full-name {
+  font-size: 13px;
+  color: var(--second);
+}
+
+.sgu .school-project-link svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+
+.sgu .school-program-table input[type=checkbox] {
+  accent-color: var(--accent);
+  height: 16px;
+  width: 16px;
+}
+
+.sgu .school-program-table .project-entry,.sgu .major-tag {
+  font-weight: 550;
+}
+
+.sgu #detail-projects .source-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 20px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: #f5f8f6;
+}
+
+.sgu .source-summary strong {
+  font-size: 14px;
+  color: #344c3d;
+}
+
+.sgu .source-summary span {
+  font-size: 12px;
+  color: #576c5e;
+}
+
+.sgu .source-actions {
+  gap: 10px;
+}
+
+.sgu .source-actions .btn,.sgu .source-switch {
+  font-family: var(--serif);
+  min-height: 30px;
+  height: 30px;
+  font-size: 13px;
+  border-radius: 5px;
+}
+
+.sgu .detail-section .panel-head {
+  padding: 13px 19px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sgu .panel-head h2 {
+  font: 700 18px var(--serif);
+  color: var(--ink);
+}
+
+.sgu .qualification-overview th,.sgu .qualification-overview td {
+  font-family: var(--serif);
+}
+
+.sgu .qualification-legend,.sgu .qualification-tools {
+  color: var(--second);
+}
+
+.sgu .ty-day svg {
+  width: 15px;
+  height: 15px;
+}
+
+.sgu .qualification-overview thead th {
+  background: #f3f6f5;
+  color: #455b50;
+  font-size: 13px;
+}
+
+.sgu .qualification-overview .qualification-group-heading th {
+  font-weight: 650;
+  background: #f0f5f2;
+  color: #385147;
+}
+
+.sgu .qualification-overview th[scope=row] {
+  background: #fafcfa;
+  color: #3b5145;
+}
+
+.ty-group-brand img {
+  object-fit: contain;
+}
+
+.ty-badge>div,.ty-badge>span {
+  position: relative;
+  z-index: 1;
+}
+
+.ty-badge img {
+  pointer-events: none;
+}
+
+.ty-topbar :is(a,button):focus-visible,.ty-badge:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.sgu {
+  --serif: NumTNR,"Noto Serif SC Variable","Group Serif",Georgia,"Songti SC",SimSun,serif;
+  font-family: var(--serif);
+}
+
+.sgu .ty-group-brand {
+  margin: 0;
+}
+
+.sgu .sidebar .ty-badge strong {
+  color: var(--rail-title);
+}
+
+.sgu .ty-badge {
+  min-height: 90px;
+}
+
+.sgu .ty-day svg {
+  height: 15px;
+  width: 15px;
+}
+
+.sgu .ty-topbar .breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.sgu .school-projects .toolbar .search {
+  order: 3;
+}
+
+.sgu .school-detail[data-entry-group=transfer] {
+  --accent: #325c87;
+  --dk: #2b5074;
+  --soft: #e8f1f9;
+  --tint-border: #b8cfdf;
+}
+
+.sgu .school-projects-label {
+  white-space: nowrap;
+}
+
+@media (min-width: 981px) {
+  .sgu .qualification-scroll :is(.qualification-matrix, .academic-score-table) tr > th:first-child {
+    padding-inline-start: 20px;
+  }
+}
+
+@media(max-width:980px) {
+  .sgu .shell {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .sgu .sidebar {
+    width: auto;
+  }
+  .sgu .ty-group-brand,.sgu .sidebar .ty-badge img,.sgu .ty-nav-heading,.sgu .ty-day {
+    display: none;
+  }
+  .sgu .sidebar .ty-badge {
+    min-height: 38px;
+    height: 38px;
+  }
+  .sgu .ty-topbar,.sgu .workspace .main {
+    padding-inline: 14px;
+  }
+  .sgu .school-section-links,.sgu .school-controls,.sgu .school-title {
+    flex-wrap: wrap;
+  }
+  .sgu .school-section-links {
+    justify-content: flex-start;
+  }
+  .sgu .school-overview-nav {
+    position: static;
+  }
+  .sgu #detail-projects .toolbar {
+    height: auto;
+    min-height: 50px;
+    flex-wrap: wrap;
+  }
+}

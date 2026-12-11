@@ -29,7 +29,7 @@ const expectedOrigin=createRequestOrigin();
 const root=resolve('public');const port=Number(process.env.PORT||3210),host=process.env.HOST||'127.0.0.1';
 const startupScript = await readFile(resolve(root, 'workspace-start.js'), 'utf8');
 const startupHash = createHash('sha256').update(startupScript.replace(/\r\n?/g, '\n')).digest('base64');
-const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.pdf':'application/pdf','.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8'};
+const mime={'.woff2':'font/woff2','.webp':'image/webp','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.pdf':'application/pdf','.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8'};
 const fail=(message,status=400,extra={})=>{throw Object.assign(new Error(message),{status,...extra});};
 function send(res,status,obj,extra={}){return sendJson(res.req,res,status,obj,extra);}
 async function publicFile(req,res,path){const file=resolve(root,'.'+(path==='/'?'/index.html':path));if(!file.startsWith(root+sep))fail('路径无效',403);const content=await readFile(file);return sendContent(req,res,200,content,{'Content-Type':mime[extname(file)]||'application/octet-stream','Cache-Control':'no-cache'},{etag:true});}
