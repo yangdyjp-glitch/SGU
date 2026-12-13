@@ -79,6 +79,19 @@ async function readApiResponse(response) {
   return result;
 }
 function toast(message){$('#toast').innerHTML=`<div class="toast">${esc(message)}</div>`;setTimeout(()=>$('#toast').innerHTML='',4500);}
+
+// Resolve the affected block after rendering, never from a toast or a click alone.
+function showSaved(resolveTarget) {
+ const routeAtSave = location.hash;
+ if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+ requestAnimationFrame(() => {
+  if (routeAtSave !== location.hash) return;
+  const target = resolveTarget();
+  if (!target?.isConnected) return;
+  target.classList.add('desk-saved');
+  window.setTimeout(() => target.classList.remove('desk-saved'), 800);
+ });
+}
 function empty(title,detail=''){return `<div class="empty">${icon('search')}<strong>${esc(title)}</strong><p>${esc(detail)}</p></div>`;}
 function evidence(src){return src?`<button class="evidence-btn" data-act="evidence" data-source="${esc(JSON.stringify(src))}">原文 p.${esc(src.page)}</button>`:'';}
 function field(label,name,value='',type='text',help=''){return `<div class="field"><label for="f-${esc(name)}">${esc(label)}</label><input id="f-${esc(name)}" name="${esc(name)}" type="${type}" value="${esc(value)}" ${type==='number'?'step="any" min="0"':''}>${help?`<small>${esc(help)}</small>`:''}</div>`;}
@@ -316,7 +329,7 @@ const documentLoader=createDocumentLoader({
  start(id,{background}){
   if(background)return;
   if($('.document-review')?.dataset.documentId!==id)showModal(data.documents.find(d=>d.id===id)?.name||'招生资料','',true);
-  documentLoadFeedback('<div class="loading" role="status" aria-live="polite" aria-busy="true">正在加载资料，请稍候…</div>');
+  documentLoadFeedback('<div class="loading desk-loading" role="status" aria-live="polite" aria-busy="true">正在加载资料，请稍候…</div>');
  },
  success(incoming){
   const view=$('.document-review');
@@ -369,7 +382,7 @@ async function route(){
  if(!data)return;
  schoolController?.dispose();schoolController=null;schoolOverview=null;projectDrawer.close({restoreFocus:false});
  const epoch=++routeEpoch;profileRequest++;match=null;
- shell();$('#main').innerHTML='<div class="loading">正在加载…</div>';
+ shell();$('#main').innerHTML='<div class="loading desk-loading" role="status">正在加载…</div>';
  const [key='students',id]=location.hash.slice(1).split('/');
  try{
   const scope=routeCatalog();
@@ -396,7 +409,10 @@ async function runMatch(id,simulation=false,snapshotId=''){
  match=next; resultFilter='all';
  $$('[data-act="profile-tab"]').forEach(b=>b.classList.toggle('active',b.dataset.tab==='results'));
  renderMatches();
- if(!snapshotId)toast(simulation?'模拟结果已保存':'匹配完成，已保留本次快照');
+ if(!snapshotId){
+  showSaved(()=>$('#profile-content .between'));
+  toast(simulation?'模拟结果已保存':'匹配完成，已保留本次快照');
+ }
 }
 function download(filename,content,type='application/json'){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function diffValues(a,b,path=''){const rows=[];if(JSON.stringify(a)===JSON.stringify(b))return rows;if(a&&b&&typeof a==='object'&&typeof b==='object'){for(const k of new Set([...Object.keys(a),...Object.keys(b)]))rows.push(...diffValues(a[k],b[k],path?path+'.'+k:k));}else rows.push({path,before:a,after:b});return rows;}
@@ -438,7 +454,7 @@ if(act==='result-filter'){resultFilter=b.dataset.filter;return renderMatches();}
 if(act==='toggle-result'){const el=$('#result-'+b.dataset.index);el.classList.toggle('hidden');b.setAttribute('aria-expanded',String(!el.classList.contains('hidden')));return;}
 if(act==='candidate'){if(!currentProfile(b.dataset.student))return;
 const current=profileGuard(b.dataset.student);
-const s=structuredClone(student(b.dataset.student)),key=b.dataset.key;s.candidates||=[];s.candidates=s.candidates.includes(key)?s.candidates.filter(k=>k!==key):[...s.candidates,key];await api('/students',{student:s,expectedRevision:s.revision});if(!current()||!await refreshData({view:'full'},current)||!current())return;const badge=$('[data-act="profile-tab"][data-tab="candidates"] .small');if(badge)badge.textContent=String(student(s.id)?.candidates?.length||0);if($('[data-act="profile-tab"].active')?.dataset.tab==='candidates')await profileTab('candidates');else if(match)renderMatches();toast('候选清单已更新');return;}
+const s=structuredClone(student(b.dataset.student)),key=b.dataset.key;s.candidates||=[];s.candidates=s.candidates.includes(key)?s.candidates.filter(k=>k!==key):[...s.candidates,key];await api('/students',{student:s,expectedRevision:s.revision});if(!current()||!await refreshData({view:'full'},current)||!current())return;const badge=$('[data-act="profile-tab"][data-tab="candidates"] .small');if(badge)badge.textContent=String(student(s.id)?.candidates?.length||0);if($('[data-act="profile-tab"].active')?.dataset.tab==='candidates')await profileTab('candidates');else if(match)renderMatches();showSaved(()=>$('#profile-content [data-key="'+CSS.escape(key)+'"]')?.closest('.result')||$('[data-tab="candidates"]'));toast('候选清单已更新');return;}
 if(act==='load-match')return await runMatch($('#profile-content')?.dataset.student,false,b.dataset.id);
 if(act==='compare-match'){const id=$('#profile-content')?.dataset.student,current=profileGuard(id);
 const old=await api('/matches/'+b.dataset.id);
@@ -495,7 +511,7 @@ if(act==='compare-sources'){
 }
 if(act==='document')return await documentDialog(b.dataset.id);
 if(act==='open-settings'||act==='open-published-program'){closeModal();return;}
-if(act==='confirm-document'){b.disabled=true;try{const result=await api('/documents/'+b.dataset.id+'/confirm',{expectedReviewVersion:Number(b.dataset.version),confirmed:true,action:b.dataset.action});applyDocumentSnapshots([result.document]);await refreshData();if(location.hash==='#library')libraryPage();await documentDialog(b.dataset.id,true);toast('已整体确认入库，完整规则与版本已保存');}catch(error){if(error.status===409)await documentDialog(b.dataset.id,true);throw error;}return;}
+if(act==='confirm-document'){b.disabled=true;try{const result=await api('/documents/'+b.dataset.id+'/confirm',{expectedReviewVersion:Number(b.dataset.version),confirmed:true,action:b.dataset.action});applyDocumentSnapshots([result.document]);await refreshData();if(location.hash==='#library')libraryPage();await documentDialog(b.dataset.id,true);showSaved(()=>$('.modal-head'));toast('已整体确认入库，完整规则与版本已保存');}catch(error){if(error.status===409)await documentDialog(b.dataset.id,true);throw error;}return;}
 if(act==='delete-document'){if(!confirm('删除本次上传的文件及其待确认整理结果？现有项目和历史版本不会被删除。'))return;b.disabled=true;await api('/documents/'+b.dataset.id,{expectedStatusVersion:Number(b.dataset.statusVersion)},'DELETE');closeModal();reviewingDocument=null;await refreshData();if(location.hash==='#library')libraryPage();toast('已删除本次上传资料，现有项目保持不变');return;}
 if(act==='test-openai'){b.disabled=true;try{const status=await api('/openai/check',{});$('#openai-config-feedback').textContent='连接成功 · '+status.model;}finally{b.disabled=false;}return;}
 if(act==='parse-document'){b.disabled=true;try{const result=await api('/documents/'+b.dataset.id+'/parse',{});applyDocumentSnapshots([result.document]);toast('已加入自动整理队列');await documentDialog(b.dataset.id,true);}finally{b.disabled=false;}return;}
@@ -504,24 +520,24 @@ if(act==='save-document-draft'){
  if(!editDocumentContext)throw new Error('请从上传资料打开草稿');
  const current=gatherProgram(),context=editDocumentContext;
  const saved=await api('/documents/'+context.documentId+'/draft',{...current,expectedDraftVersion:context.draftVersion});
- editDraft=saved.program;editDocumentContext.draftVersion=saved.version;$('#program-form').dataset.dirty='false';toast('草稿已保存，尚未加入正式项目库');return;
+ editDraft=saved.program;editDocumentContext.draftVersion=saved.version;$('#program-form').dataset.dirty='false';showSaved(()=>$('.modal-head'));toast('草稿已保存，尚未加入正式项目库');return;
 }
 if(act==='copy-invite'){await navigator.clipboard.writeText(b.dataset.value);toast('邀请码已复制');return;}
 if(act==='refresh'){await refreshData(routeCatalog());return route();}
 }catch(err){toast(err.message);if(err.current&&$('.modal form'))formError($('.modal form'),'同事已保存新版本，请保留你的修改并对比后重新编辑。\n'+JSON.stringify(err.current,null,2));}finally{if(b.isConnected)b.disabled=false;}});
 
 document.addEventListener('submit',async e=>{e.preventDefault();const form=e.target,submit=form.querySelector('[type="submit"]');if(submit)submit.disabled=true;try{
-if(form.matches('[data-association-form]')){const values=new FormData(form);await api('/documents/'+form.dataset.id+'/association',{expectedReviewVersion:Number(form.dataset.version),entryIndex:Number(form.dataset.index),targetId:values.get('targetId')==='new'?null:values.get('targetId'),independentReason:values.get('independentReason')});await documentDialog(form.dataset.id,true);toast('归属已保存，请核对变更后整体确认');return;}
+if(form.matches('[data-association-form]')){const values=new FormData(form);await api('/documents/'+form.dataset.id+'/association',{expectedReviewVersion:Number(form.dataset.version),entryIndex:Number(form.dataset.index),targetId:values.get('targetId')==='new'?null:values.get('targetId'),independentReason:values.get('independentReason')});await documentDialog(form.dataset.id,true);showSaved(()=>$('.modal-head'));toast('归属已保存，请核对变更后整体确认');return;}
 if(form.getAttribute('id')==='auth-form'){const fields=Object.fromEntries(new FormData(form));const r=await api(form.dataset.register==='true'?'/auth/register':'/auth/login',fields);csrf=r.csrf;auth=r.user;await refreshData(routeCatalog());return route();}
-if(form.getAttribute('id')==='openai-config-form'){const status=await api('/openai',Object.fromEntries(new FormData(form)));form.elements.apiKey.value='';form.elements.apiKey.placeholder='已保存，密钥不回显';$('#openai-config-feedback').textContent='配置已保存 · '+status.model+'；等待配置的文件会自动继续整理。';toast('OpenAI配置已保存');return;}
+if(form.getAttribute('id')==='openai-config-form'){const status=await api('/openai',Object.fromEntries(new FormData(form)));form.elements.apiKey.value='';form.elements.apiKey.placeholder='已保存，密钥不回显';$('#openai-config-feedback').textContent='配置已保存 · '+status.model+'；等待配置的文件会自动继续整理。';showSaved(()=>$('#openai-config-feedback'));toast('OpenAI配置已保存');return;}
 if(form.getAttribute('id')==='document-feedback-form'){const feedback=new FormData(form).get('feedback').trim();if(!feedback)throw new Error('请填写需要更正或补充的内容');const result=await api('/documents/'+form.dataset.id+'/parse',{feedback,expectedReviewVersion:Number(form.dataset.version)});applyDocumentSnapshots([result.document]);await documentDialog(form.dataset.id,true);toast('已收到核对意见，正在重新整理');return;}
-if(form.getAttribute('id')==='student-form'){const d=gatherStudent();const saved=await api('/students',{student:d,expectedRevision:studentDraft.revision});form.dataset.dirty='false';closeModal();await refreshData();location.hash='#student/'+saved.id;await route();toast('学生档案已保存');return;}
-if(form.getAttribute('id')==='materials-form'){const s=structuredClone(student(form.dataset.id));for(const [k,v] of new FormData(form))s.materials[k.slice(9)]=v;await api('/students',{student:s,expectedRevision:s.revision});await refreshData();toast('材料准备状态已保存');return;}
+if(form.getAttribute('id')==='student-form'){const d=gatherStudent();const saved=await api('/students',{student:d,expectedRevision:studentDraft.revision});form.dataset.dirty='false';closeModal();await refreshData();location.hash='#student/'+saved.id;await route();showSaved(()=>$('.profile-summary'));toast('学生档案已保存');return;}
+if(form.getAttribute('id')==='materials-form'){const s=structuredClone(student(form.dataset.id));for(const [k,v] of new FormData(form))s.materials[k.slice(9)]=v;await api('/students',{student:s,expectedRevision:s.revision});await refreshData();showSaved(()=>form);toast('材料准备状态已保存');return;}
 if(form.getAttribute('id')==='ask-form'){const text=$('#question').value.trim();if(!text)return;return await showQuery({text});}
 if(form.getAttribute('id')==='query-filter-form'){const f=Object.fromEntries(new FormData(form)),majors=f.majors?f.majors.split('|'):[];if(majors.join('|')!==(queryDraft.majors||[]).join('|'))queryDraft.unsupported=(queryDraft.unsupported||[]).filter(s=>!/^(专业名称无法可靠识别|模型提出的专业条件|专业排除条件|同时涵盖多个专业的要求)/.test(s));queryDraft={...queryDraft,...f,majors,direction:null,exam:f.exam||null,intake:f.intake||null,maxScore:f.maxScore===''?null:Number(f.maxScore)};return await showQuery({query:queryDraft});}
 if(form.getAttribute('id')==='document-target-form'){const fields=new FormData(form);const draft=await api('/documents/'+form.dataset.id+'/draft',{target:{school:fields.get('document-school'),year:Number(fields.get('document-year')),mode:fields.get('document-mode'),programId:fields.get('document-project')}});openDocumentDraft(form.dataset.id,draft);return;}
-if(form.getAttribute('id')==='program-form'){const prepared=gatherProgram();const saved=await api('/programs',{...prepared,expectedVersion:editDraft.version||undefined,...(editDocumentContext?{documentId:editDocumentContext.documentId,expectedDraftVersion:editDocumentContext.draftVersion}:{})});form.dataset.dirty='false';closeModal();await refreshData();location.hash='#program/'+saved.id;await route();toast(`已保存为v${saved.version}，立即生效`);return;}
-if(form.getAttribute('id')==='upload-form'){const file=$('#upload-file').files[0];if(!file)return;if(file.size>25*1024*1024)throw new Error('文件最大25MB');const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});const doc=await api('/documents',{filename:file.name,base64});await refreshData();libraryPage();toast('文件已上传');return documentDialog(doc.id);}
+if(form.getAttribute('id')==='program-form'){const prepared=gatherProgram();const saved=await api('/programs',{...prepared,expectedVersion:editDraft.version||undefined,...(editDocumentContext?{documentId:editDocumentContext.documentId,expectedDraftVersion:editDocumentContext.draftVersion}:{})});form.dataset.dirty='false';closeModal();await refreshData();location.hash='#program/'+saved.id;await route();showSaved(()=>$('.project-heading-panel'));toast(`已保存为v${saved.version}，立即生效`);return;}
+if(form.getAttribute('id')==='upload-form'){const file=$('#upload-file').files[0];if(!file)return;if(file.size>25*1024*1024)throw new Error('文件最大25MB');const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});const doc=await api('/documents',{filename:file.name,base64});await refreshData();libraryPage();showSaved(()=>$('.modal-head'));toast('文件已上传');return documentDialog(doc.id);}
 }catch(err){formError(form,err.message);if(err.current){const prior=document.createElement('details');prior.innerHTML=`<summary>查看服务器当前版本与本次修改的差异</summary>${diffTable(diffValues(err.current,form.getAttribute('id')==='program-form'?gatherProgram().program:gatherStudent()))}<p class="note warning">请复制保留你的修改，关闭编辑后刷新，再基于最新版本重新修改；系统不会覆盖同事的内容。</p>`;form.prepend(prior);}}finally{if(submit?.isConnected)submit.disabled=false;}});
 document.addEventListener('input',e=>{if(e.target.matches('[name="document-school"],[name="document-year"]'))updateDocumentTargets();if(e.target.matches('[data-qualification-search]')){const section=e.target.closest('.detail-section'),term=e.target.value.trim().toLowerCase();let visible=0;section.querySelectorAll('[data-qualification]').forEach(row=>{row.hidden=!row.dataset.qualificationLabel.includes(term);if(!row.hidden)visible++;});section.querySelectorAll('[data-qualification-group]').forEach(group=>{group.hidden=![...group.querySelectorAll('[data-qualification]')].some(row=>!row.hidden);});section.querySelector('.qualification-empty').classList.toggle('hidden',visible>0);}
 if(e.target.id==='student-search')renderStudentRows();if(e.target.id==='program-search')renderProgramRows();const form=e.target.closest('#student-form,#program-form');if(form)form.dataset.dirty='true';});
