@@ -173,7 +173,7 @@
 #comparison-list .btn{min-height:28px;height:auto;padding:4px 10px;font-size:13px;white-space:normal;text-align:left}
 #comparison-list .btn[data-act=remove-compare]{background:#e6f2ec;color:#195b48;border:1px solid #c7e3d5}
 .sgu .school-detail #detail-projects .toolbar{height:auto;min-height:46px;flex-wrap:wrap;gap:4px 14px;padding-block:8px}
-.sgu .school-detail .school-program-table tbody td{height:54px;padding-block:8px;font:14px/1.5 "Microsoft YaHei","PingFang SC","Yu Gothic UI",sans-serif}
+.sgu .school-detail .school-program-table tbody td{height:var(--ty-row,54px);padding-block:var(--ty-pad,8px);font:14px/1.5 "Microsoft YaHei","PingFang SC","Yu Gothic UI",sans-serif}
 .sgu .school-detail .school-program-table tr:has(>td>input[data-compare]:checked)>td{background:#eff7f3}
 .offering-summary{gap:5px 14px}
 .sgu .school-detail .offering-summary .school-project-link{min-width:min(185px,100%);margin:0;align-items:center}
