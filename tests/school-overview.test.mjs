@@ -4,6 +4,7 @@ import {seedPrograms} from '../lib/seed.mjs';
 import {buildProgramLabels,programEntryLabel,programEntryGroup,renderProgramScope} from '../public/program-presentation.js';
 import {createSchoolOverview,schoolYearPrograms,groupSchools,buildSchoolView} from '../public/school-detail.js';
 import {buildQualificationDisplayRows,groupDecisionOptions,buildQualificationDecisionInfo} from '../public/qualification-matrix.js';
+import {projectCountText} from '../public/school-overview.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ui={esc,icon:()=>'',button:(label,act)=>`<button data-act="${act}">${label}</button>`,tag:esc,evidence:s=>s?`<button data-source="${esc(JSON.stringify(s))}">原文</button>`:''};
@@ -27,6 +28,28 @@ test('each school/year defaults to application projects and switches the complet
  assert.ok(!view.html.includes('href="#program/next"'));
  assert.equal(JSON.stringify(programs),before);
  assert.ok(groupSchools(programs)[0].offerings.some(p=>p.entry.includes('三年编入')));
+});
+
+test('search results, selected requirements and document links keep their own scope across major filters',()=>{
+ const list=seedPrograms().map(p=>({...p,sourceIds:['doc-'+p.id]}));
+ const visible=schoolYearPrograms(list[0].school,list,{major:'国际关系'}).programs;
+ const outside=list.find(p=>!visible.includes(p));
+ assert.equal(visible.length,2);
+ const selected=[visible[0],outside];
+ const view=createSchoolOverview(list[0].school,list,{
+  ...ui,deferSections:true,requirementPrograms:selected,selectedCompare:new Set(selected.map(p=>p.id))
+ },{major:'国际关系'});
+ assert.equal((view.html.match(/data-compare=/g)||[]).length,2);
+ assert.match(view.html,/全部 2 个申请项目 · 下方要求仅显示已选 2 项/);
+ assert.equal(projectCountText(view,1),'找到 1 / 2 个项目 · 下方要求仅显示已选 2 项');
+ assert.equal(projectCountText(view,0),'找到 0 / 2 个项目 · 下方要求仅显示已选 2 项');
+ const matrix=view.renderSection('academic');
+ for(const p of list){
+  assert.equal(view.html.includes('/uploads/doc-'+p.id+'"'),selected.includes(p));
+  assert.equal(matrix.includes('data-qualification-program="'+p.id+'"'),selected.includes(p));
+ }
+ const whole=createSchoolOverview(list[0].school,list,{...ui,deferSections:true});
+ assert.equal(projectCountText(whole,1),'找到 1 / 5 个项目 · 下方仍显示全部申请项目');
 });
 
 test('context labels distinguish entry year, Type and language without renaming stored programs',()=>{

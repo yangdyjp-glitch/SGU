@@ -205,12 +205,9 @@ function schoolPage(name,keepSearch=false){
  schoolController?.dispose();
  projectDrawer.close({restoreFocus:false});
  const options={esc,icon,tag,button,evidence,showSources:showDetailedSources,documents:data.documents,catalogReferences:data.catalogReferences,selectedCompare,deferSections:true};
+ // Keep the searchable list independent of the selected requirements and their sources.
+ if(scopeOnly)options.requirementPrograms=group.programs.filter(p=>selectedCompare.has(p.id));
  schoolOverview=createSchoolOverview(name,data.programs,options,filters);
- if(scopeOnly){
-   const subset=createSchoolOverview(name,data.programs.filter(p=>selectedCompare.has(p.id)),options,{...filters,year:group.year,major:''});
-   schoolOverview={...schoolOverview,renderSection:subset.renderSection,resolveInfo:subset.resolveInfo};
-   schoolOverview.html=schoolOverview.html.replace(/下方全部内容对应当前 [^<]+/,'下方要求仅显示已选 '+selectedCompare.size+' 项。');
- }
  $('#main').innerHTML=schoolOverview.html;
  const root=$('.school-detail');if(!root)return;
  schoolController=mountSchoolOverview(root,schoolOverview,{openProject:openSchoolProject,onEntryChange:entryGroup=>{
@@ -247,7 +244,6 @@ function updateCompareCount(){
   (hidden?'<span class="selection-total">筛选外 '+hidden+' 项</span>':'')+
   button(scopeOnly?'恢复全部要求':'仅看已选要求','scope-compare','','sm')+
   (!($('[data-act="compare-programs"]'))?button('比较所选项目','compare-programs','','sm'):''):'';
- if(scopeOnly&&$('[data-school-project-count]'))$('[data-school-project-count]').textContent='下方要求仅显示已选 '+selectedCompare.size+' 项';
 }
 function compareChanged(){
  if(scopeOnly){schoolPage($('.school-detail').dataset.schoolName,true);return;}

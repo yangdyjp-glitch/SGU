@@ -1,3 +1,12 @@
+export function projectCountText({ entryGroup, offeringCount, requirementCount }, matches) {
+  const group = entryGroup === 'transfer' ? '编入项目' : '申请项目';
+  const list = matches == null
+    ? `全部 ${offeringCount} 个${group}${offeringCount > 8 ? ' · 列表内可滚动查看' : ''}`
+    : `找到 ${matches} / ${offeringCount} 个项目`;
+  if (requirementCount) return `${list} · 下方要求仅显示已选 ${requirementCount} 项`;
+  return matches == null ? list : `${list} · 下方仍显示全部${group}`;
+}
+
 // A school keeps one DOM and one scroll position while its sections are opened.
 export function mountSchoolOverview(root, overview, { openProject, onEntryChange, onError }) {
   let disposed = false;
@@ -50,8 +59,7 @@ export function mountSchoolOverview(root, overview, { openProject, onEntryChange
       row.hidden = !row.dataset.schoolProject.includes(term);
       if (!row.hidden) count++;
     });
-    const group=overview.entryGroup==='transfer'?'编入项目':'申请项目';
-    root.querySelector('[data-school-project-count]').textContent = term ? `找到 ${count} / ${overview.offeringCount} 个项目 · 下方仍显示全部${group}` : `全部 ${overview.offeringCount} 个${group}${overview.offeringCount>8?' · 列表内可滚动查看':''}`;
+    root.querySelector('[data-school-project-count]').textContent = projectCountText(overview, term ? count : undefined);
     root.querySelector('.school-project-empty').classList.toggle('hidden', count > 0);
   }
   root.addEventListener('click', click);
