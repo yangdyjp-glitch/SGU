@@ -34,6 +34,11 @@ test('authenticated team workflow, version history, conflicts and ingestion',asy
    assert.equal(p.requirements,undefined);
    assert.deepEqual(p.majors,full.majors);
    assert.deepEqual(p.rounds.map(r=>r.intake),full.rounds.map(r=>r.intake));
+   assert.deepEqual(p.rounds.map(r=>[r.period,r.applyStart,r.applyEnd]),full.rounds.map(r=>[r.period,r.applyStart,r.applyEnd]));
+   assert.equal(p.tuition?.amount,full.tuition?.amount);
+   assert.equal(p.tuition?.currency,full.tuition?.currency);
+   assert.equal(p.tuition?.period,full.tuition?.period);
+   assert.equal(p.tuition?.status,full.tuition?.status);
    assert.equal(p.languageCount,full.language.length);
   }
   const first=boot.programs[0];

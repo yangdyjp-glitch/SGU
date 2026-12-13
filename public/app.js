@@ -1,3 +1,4 @@
+import { mountDensity, mountPreview, clearPreview, toggleMarkup, previewButton } from './preview.js';
 import { renderProjectDetail, setupDetailHints } from './project-detail.js';
 import { logoutTyai, openTyaiLogin, sguPath, usesTyai } from './portal.js';
 import { catalogForHash, bootstrapPath } from './bootstrap-request.js';
@@ -169,7 +170,8 @@ function shell(){const r=location.hash.slice(1).split('/')[0]||'students';const 
        <button type="button" class="ty-account__action" data-action="logout" data-act="logout" aria-label="退出登录" title="退出登录"><span class="ty-account__icon" data-icon="logout" aria-hidden="true"></span>退出</button>
      </div>
    </section>
- </aside><div class="workspace"><header class="topbar ty-topbar"><div class="breadcrumbs ty-crumb">${icon('school')}<span>集团工作台</span>${icon('chevron')}<span>SGU</span>${icon('chevron')}${schoolName?`<a href="#programs">学校与项目</a>${icon('chevron')}<strong>${esc(schoolName)}</strong>`:`<strong>${esc(current)}</strong>`}</div><span class="ty-day">${new Date().toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}</span></header><div id="update-banner"></div><main id="main" class="main" tabindex="-1"></main></div></div>`;
+ </aside><div class="workspace"><header class="topbar ty-topbar"><div class="breadcrumbs ty-crumb">${icon('school')}<span>集团工作台</span>${icon('chevron')}<span>SGU</span>${icon('chevron')}${schoolName?`<a href="#programs">学校与项目</a>${icon('chevron')}<strong>${esc(schoolName)}</strong>`:`<strong>${esc(current)}</strong>`}</div><div class="ty-density" role="group" aria-label="列表密度"></div><span class="ty-day">${new Date().toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}</span></header><div id="update-banner"></div><main id="main" class="main" tabindex="-1"></main></div></div>`;
+ mountDensity($('.ty-density'),auth.id);
 }
 function pageHead(title,subtitle,actions='',count='',countId=''){
   return `<div class="pagehead desk-head">
@@ -188,8 +190,19 @@ function dashboardOfferingLinks(schools) {
   return `<a href="${esc(href)}" class="project-mini"><span class="monogram program-code" aria-hidden="true">${icon('graduation')}</span><div><strong title="${esc(p.catalogOffering?.englishName || programOriginalTitle(p))}">${esc(offering.title)}</strong><div class="muted">${esc(subtitle)}</div></div>${icon('chevron')}</a>`;
  })).join('');
 }
-function dashboard(){const schools=groupSchools(data.programs);$('#main').innerHTML=pageHead('学生与匹配','按学生情况查找可申请项目。',button(icon('plus')+' 新建学生','new-student','','primary'),data.students.length+' 位学生','student-count')+`<div class="stats"><div class="stat"><span>团队学生</span><strong>${data.students.length}</strong><small>位</small></div><div class="stat"><span>已收录项目</span><strong>${schools.reduce((count,s)=>count+s.offerings.length,0)}</strong><small>个</small></div><div class="stat"><span>语言考试门槛</span><strong>${data.programs.reduce((a,p)=>a+(p.languageCount??p.language.length),0)}</strong><small>条</small></div><div class="stat"><span>招生轮次</span><strong>${data.programs.reduce((a,p)=>a+p.rounds.length,0)}</strong><small>组</small></div></div><div class="workspace-columns"><div><section class="panel section"><div class="panel-head"><h2>学生档案</h2><span class="muted small">团队共享 · 修改可追溯</span></div><div class="toolbar student-filters"><span class="muted small">共 ${data.students.length} 位学生</span><label class="search">${icon('search')}<input id="student-search" aria-label="搜索学生" placeholder="搜索姓名、学校或课程"></label></div><div id="student-list"></div></section><div class="note">匹配结果分别展示申请资格、申请窗口、材料待办和个人偏好。</div></div><aside class="right-rail"><section class="panel mini section"><h3>当前项目库</h3><p>${schools.length} 所学校 · ${schools.reduce((count,s)=>count+s.offerings.length,0)} 个项目</p>${dashboardOfferingLinks(schools)}</section><section class="panel mini section"><h3>先问一个问题</h3><p style="margin-bottom:13px">不确定从哪里找？把筛选条件直接写出来。</p>${['不需要SAT或ACT的项目','哪些项目不需要面试？','雅思6分能考虑哪些项目？'].map(q=>`<button class="quick-question" data-act="ask-preset" data-question="${esc(q)}">${esc(q)}${icon('arrow')}</button>`).join('')}</section></aside></div>`;renderStudentRows();}
-function renderStudentRows(){const term=($('#student-search')?.value||'').toLowerCase();const ss=data.students.filter(s=>[s.name,s.school,s.curriculum].join(' ').toLowerCase().includes(term));$('#student-count').textContent=ss.length+' 位学生';$('#student-list').innerHTML=ss.length?`<div class="table-wrap"><table class="student-table"><thead><tr><th>学生 / 就读学校</th><th>课程与成绩</th><th>目标入学</th><th>操作</th></tr></thead><tbody>${ss.map(s=>`<tr><td><a href="#student/${s.id}" class="student-name"><span class="avatar">${esc(s.name.slice(0,1))}</span><span><strong>${esc(s.name)}</strong><small>${esc(s.school||'学校待补充')}</small></span></a></td><td><div>${esc(s.curriculum||'课程待补充')}</div><small class="muted">${esc(s.exams?.length?s.exams.map(e=>`${e.exam==='IELTS Academic Module'?'IELTS':e.exam} ${e.score??'—'}`).join(' / '):'语言成绩待补充')}</small></td><td>${esc(s.intake||'待确定')}<small class="muted" style="display:block">${esc(s.educationStatus==='expected'?'预计毕业':s.educationStatus==='completed'?'已取得资格':'毕业状态待核实')}</small></td><td><a class="btn sm" href="#student/${s.id}">查看档案 ${icon('chevron')}</a></td></tr>`).join('')}</tbody></table></div>`:empty('没有找到学生','新建档案，或调整搜索条件。');}
+function dashboard(){const schools=groupSchools(data.programs);$('#main').innerHTML=pageHead('学生与匹配','按学生情况查找可申请项目。',button(icon('plus')+' 新建学生','new-student','','primary'),data.students.length+' 位学生','student-count')+`<div class="stats"><div class="stat"><span>团队学生</span><strong>${data.students.length}</strong><small>位</small></div><div class="stat"><span>已收录项目</span><strong>${schools.reduce((count,s)=>count+s.offerings.length,0)}</strong><small>个</small></div><div class="stat"><span>语言考试门槛</span><strong>${data.programs.reduce((a,p)=>a+(p.languageCount??p.language.length),0)}</strong><small>条</small></div><div class="stat"><span>招生轮次</span><strong>${data.programs.reduce((a,p)=>a+p.rounds.length,0)}</strong><small>组</small></div></div><div class="workspace-columns"><div><section class="panel section"><div class="panel-head"><h2>学生档案</h2><span class="muted small">团队共享 · 修改可追溯</span></div><div class="toolbar student-filters"><span class="muted small">共 ${data.students.length} 位学生</span><label class="search">${icon('search')}<input id="student-search" aria-label="搜索学生" placeholder="搜索姓名、学校或课程"></label>${toggleMarkup}</div><div id="student-list"></div></section><div class="note">匹配结果分别展示申请资格、申请窗口、材料待办和个人偏好。</div></div><aside class="right-rail"><section class="panel mini section"><h3>当前项目库</h3><p>${schools.length} 所学校 · ${schools.reduce((count,s)=>count+s.offerings.length,0)} 个项目</p>${dashboardOfferingLinks(schools)}</section><section class="panel mini section"><h3>先问一个问题</h3><p style="margin-bottom:13px">不确定从哪里找？把筛选条件直接写出来。</p>${['不需要SAT或ACT的项目','哪些项目不需要面试？','雅思6分能考虑哪些项目？'].map(q=>`<button class="quick-question" data-act="ask-preset" data-question="${esc(q)}">${esc(q)}${icon('arrow')}</button>`).join('')}</section></aside></div>`;renderStudentRows();}
+function renderStudentRows(){const term=($('#student-search')?.value||'').toLowerCase();const ss=data.students.filter(s=>[s.name,s.school,s.curriculum].join(' ').toLowerCase().includes(term));$('#student-count').textContent=ss.length+' 位学生';$('#student-list').innerHTML=ss.length?`<div class="table-wrap"><table class="student-table"><thead><tr><th>学生 / 就读学校</th><th>课程与成绩</th><th>目标入学</th><th>操作</th></tr></thead><tbody>${ss.map(s=>`<tr data-peek-key="${esc(s.id)}"><td><div class="peek-student">${previewButton(s.name,esc)}<a href="#student/${s.id}" class="student-name"><span class="avatar">${esc(s.name.slice(0,1))}</span><span><strong>${esc(s.name)}</strong><small>${esc(s.school||'学校待补充')}</small></span></a></div></td><td><div>${esc(s.curriculum||'课程待补充')}</div><small class="muted">${esc(s.exams?.length?s.exams.map(e=>`${e.exam==='IELTS Academic Module'?'IELTS':e.exam} ${e.score??'—'}`).join(' / '):'语言成绩待补充')}</small></td><td>${esc(s.intake||'待确定')}<small class="muted" style="display:block">${esc(s.educationStatus==='expected'?'预计毕业':s.educationStatus==='completed'?'已取得资格':'毕业状态待核实')}</small></td><td><a class="btn sm" href="#student/${s.id}">查看档案 ${icon('chevron')}</a></td></tr>`).join('')}</tbody></table></div>`:empty('没有找到学生','新建档案，或调整搜索条件。');
+ const frame=$('#student-list');
+ frame.classList.remove('is-open');
+ mountPreview({frame,toggle:$('.student-filters .peek-toggle'),heading:'学生详情',esc,describe:id=>{
+   const s=ss.find(row=>String(row.id)===id);
+   if(!s)return;
+   return {title:s.name,subtitle:s.school||'学校待补充',badge:s.intake,href:'#student/'+s.id,action:'查看完整档案',tabs:[
+     {label:'学生概况',facts:[['就读学校',s.school],['课程',s.curriculum],['目标入学',s.intake],['毕业状态',s.educationStatus==='expected'?'预计毕业':s.educationStatus==='completed'?'已取得资格':'待核实']]},
+     {label:'考试成绩',notes:s.exams?.length?s.exams.map(x=>[x.exam,String(x.score??'—')]):[['语言考试','暂无考试成绩']]},
+   ]};
+ }});
+}
 async function profile(id){const s=student(id);if(!s){$('#main').innerHTML=empty('学生不存在');return;}$('#main').innerHTML=pageHead(s.name+'的选校档案','资料未填写的部分保持待核实，目标分数仅用于模拟。',button(icon('edit')+' 编辑资料','edit-student',`data-id="${id}"`)+button(icon('refresh')+' 开始匹配','match',`data-id="${id}"`,'primary'),s.intake?s.intake+' 入学':'入学期待定')+`<section class="panel section profile-summary"><div class="profile-hero"><div class="avatar">${esc(s.name[0])}</div><div><div class="flex"><h2>${esc(s.name)}</h2></div><p class="muted">${esc(s.school||'学校未填写')}　${esc(s.curriculum||'课程待核实')}</p></div></div><div class="profile-grid">${[['资格类型',qualificationSummary(s)||'未填写'],['资格取得',s.graduationDate||'日期待核实'],['国籍',(s.nationalities||[]).join(' / ')||'未填写'],['语言成绩',s.exams?.map(e=>`${e.exam} ${e.score??'—'}`).join(' / ')||'未填写']].map(([l,v])=>`<div class="info-cell"><small>${l}</small><strong>${esc(v)}</strong></div>`).join('')}</div></section><div class="tabs section profile-tabs"><button class="tab active" data-act="profile-tab" data-tab="results">项目匹配</button><button class="tab" data-act="profile-tab" data-tab="materials">材料准备</button><button class="tab" data-act="profile-tab" data-tab="candidates">候选清单 <span class="small">${s.candidates?.length||0}</span></button><button class="tab" data-act="profile-tab" data-tab="history">匹配历史</button></div><div id="profile-content" data-student="${id}">${empty('开始一次有依据的匹配','点击“开始匹配”，逐项检查学历、语言和身份条件。')}</div>`;match=null;}
 let resultFilter='all';
 function checkRows(checks){return checks.map(c=>`<div class="check ${esc(c.state)}">${icon(c.state==='pass'?'check':c.state==='fail'?'close':c.state==='conditional'?'clock':'alert')}<div><strong>${esc(c.label)}</strong>${c.reason?`<p class="muted small">${copy(c.reason)}</p>`:''}</div>${evidence(c.source)}</div>`).join('');}
@@ -198,9 +211,29 @@ async function profileTab(tab,page=1){const id=$('#profile-content').dataset.stu
 if(tab==='materials'){const all=new Map();data.programs.forEach(p=>p.materials.forEach(m=>{if(!all.has(m.id))all.set(m.id,{...m,programs:[]});all.get(m.id).programs.push(p.id);}));$('#profile-content').innerHTML=`<section class="panel"><div class="panel-head"><h2>材料准备</h2><span class="muted small">准备状态与实质资格分开记录</span></div><div class="panel-body"><div class="note section">这里记录材料是否已准备；推荐信数量、文书篇数及适用对象仍以项目详情为准。历史匹配中的材料状态保持原样。</div><form id="materials-form" data-id="${id}"><div class="form-grid">${[...all.values()].map(m=>select(m.label,'material.'+m.id,s.materials?.[m.id]||'unknown',Object.entries(preparationName),`${m.stage} · ${m.required?'按适用条件必需':'可选'} · ${m.programs.join(' / ')}`)).join('')}</div><div class="form-actions"><button class="btn primary" type="submit">保存准备状态</button></div></form></div></section>`;}
 if(tab==='candidates'){const checks=await api('/combination',{selections:s.candidates||[]});if(!current())return;$('#profile-content').innerHTML=`<section class="panel section"><div class="panel-head"><h2>候选清单</h2><span class="muted small">单项目匹配后，再核对申请组合</span></div>${s.candidates?.length?s.candidates.map(key=>{const [pid,rid]=key.split(':'),p=program(pid),r=p?.rounds.find(r=>r.id===rid);return p&&r?`<div class="file-row"><span class="monogram program-code" aria-hidden="true">${icon('graduation')}</span><div class="grow"><a href="#program/${pid}"><strong title="${esc(programOriginalTitle(p))}">${esc(displayName(p))}</strong></a><p class="muted small">${r.intake}入学 · 第${r.period}轮</p></div>${button('移除','candidate',`data-key="${key}" data-student="${id}"`,'sm')}</div>`:'';}).join(''):empty('还没有候选项目','从匹配结果或项目详情加入清单。')}</section><section class="panel"><div class="panel-head"><h2>组合规则检查</h2></div><div class="panel-body">${checks.length?checks.map(c=>`<div class="check ${c.state}">${icon(c.state==='pass'?'check':'alert')}<div><strong>${esc(c.label)}</strong><p class="muted">${copy(c.detail)}</p></div>${evidence(c.source)}</div>`).join(''):'<p class="muted">加入项目后自动检查并申及跨轮规则。</p>'}</div></section>`;}
 if(tab==='history'){const hs=await api('/matches?studentId='+encodeURIComponent(id)+'&page='+page);if(!current())return;$('#profile-content').innerHTML=`<section class="panel">${hs.length?hs.map(h=>`<div class="timeline-row"><small class="muted">${fmt(h.createdAt)}</small><div><strong>${h.simulation?'模拟':'实际成绩'}匹配</strong><p>${esc(h.actor)} · 符合 ${h.counts.pass} / 附条件 ${h.counts.conditional} / 待核实 ${h.counts.unknown} / 不满足 ${h.counts.fail}</p></div><div class="flex">${button('查看快照','load-match',`data-id="${h.id}"`,'sm')}${button('与最新规则比较','compare-match',`data-id="${h.id}"`,'sm')}</div></div>`).join(''):empty(page>1?'已到最后一页':'尚无匹配历史')}<div class="flex">${page>1?button('上一页','history-page','data-page="'+(page-1)+'"','sm'):''}${hs.length===30?button('下一页','history-page','data-page="'+(page+1)+'"','sm'):''}</div></section>`;}}
+let catalogMode='list';
+function programFee(p){
+ const fee=p.tuition;
+ if(!fee||fee.status!=='published')return '未注明';
+ if(!Number.isFinite(fee.amount))return '按适用条件核对';
+ return [fee.amount.toLocaleString('zh-CN'),fee.currency,fee.period && '/ '+fee.period].filter(Boolean).join(' ');
+}
+function roundLabel(r){
+ return [r.intake,r.period!=null?'第'+r.period+'轮':''].filter(Boolean).join(' · ') || '轮次待核对';
+}
+function projectPreview(id){
+ const p=program(id);
+ if(!p)return;
+ return {title:displayTitle(p),subtitle:p.school,badge:p.year?p.year+' 入学':'',href:'#program/'+p.id,action:'查看完整项目',tabs:[
+   {label:'项目概况',facts:[['学校',p.school],['申请类型',programEntryLabel(p)],['学费',programFee(p)],['入学期',[...new Set(p.rounds.map(r=>r.intake))].join(' / ')]],
+     notes:[['项目全称',programFullName(p)],['专业',getProgramMajors(p).join('、')||'详见项目原文'],...(p.tuition?.detail?[['收费说明',p.tuition.detail]]:[])]},
+   {label:'申请轮次',notes:p.rounds.length?p.rounds.map(r=>[roundLabel(r),(r.applyStart||'待核对')+' 至 '+(r.applyEnd||'待核对')]):[['申请轮次','详情请核对招生简章']]},
+ ]};
+}
 function programsPage(){
  const intakes=[...new Set(data.programs.flatMap(p=>p.rounds.map(r=>r.intake)))].sort();
- $('#main').innerHTML=pageHead('学校与项目','按专业和入学期筛选，再查看学校及项目的申请要求。','','','program-count')+`<section class="catalog-workspace"><div class="toolbar"><label class="search">${icon('search')}<input id="program-search" aria-label="搜索学校或项目" placeholder="搜索学校、项目或专业" value="${esc(programFilters.text)}"></label><div class="flex program-filter-controls">${select('专业','program-major',programFilters.major,majorOptions(data.programs))}${select('入学期','program-intake',programFilters.intake,[['','全部入学期'],...intakes])}</div></div><div id="program-list"></div></section>`;
+ $('#main').innerHTML=pageHead('学校与项目','按专业和入学期筛选，再查看学校及项目的申请要求。','','','program-count')+`<section class="catalog-workspace"><div class="toolbar"><label class="search">${icon('search')}<input id="program-search" aria-label="搜索学校或项目" placeholder="搜索学校、项目或专业" value="${esc(programFilters.text)}"></label><div class="flex program-filter-controls">${select('专业','program-major',programFilters.major,majorOptions(data.programs))}${select('入学期','program-intake',programFilters.intake,[['','全部入学期'],...intakes])}</div><div class="peek-options"><button type="button" class="btn sm" data-mode="list">列表</button><button type="button" class="btn sm" data-mode="cards">卡片</button>${toggleMarkup}</div></div><div id="program-list"></div></section>`;
+ for(const b of $$('.peek-options [data-mode]'))b.onclick=()=>{catalogMode=b.dataset.mode;renderProgramRows()};
  renderProgramRows();
 }
 function renderProgramRows(){
@@ -209,7 +242,29 @@ function renderProgramRows(){
  const schools=groupSchools(data.programs.filter(p=>(!intake||p.rounds.some(r=>r.intake===intake))&&(!major||matchesMajors(p,major))&&(!q||[p.school,p.catalogOffering?.name,p.catalogOffering?.englishName,p.catalogOffering?.track,displayTitle(p),programFullName(p),programEntryLabel(p),p.code,p.id,p.name,p.englishName,p.direction,p.channel,...getProgramMajors(p)].join(' ').toLowerCase().includes(q))));
  for(const s of schools)schoolFilters.set(s.name,{...(schoolFilters.get(s.name)||{}),major});
  $('#program-count').textContent=`${schools.length} 所学校 · ${schools.reduce((count,s)=>count+s.offerings.length,0)} 个项目`;
- $('#program-list').innerHTML=schools.length?schools.map(s=>`<article class="school-card"><div class="school-card-title"><div class="school-emblem">${icon('school')}</div><div><h2><a href="${schoolHref(s.name)}">${esc(s.name)}</a></h2><p>${[...new Set(s.programs.map(p=>p.year))].sort().map(esc).join(' / ')} 入学 · ${s.offerings.length} 个符合条件的项目</p></div><a class="btn primary sm" href="${schoolHref(s.name)}">查看学校 ${icon('chevron')}</a></div><div class="school-card-programs">${s.offerings.slice(0,8).map(p=>`<span title="${esc(p.programs[0].catalogOffering?.englishName || programOriginalTitle(p.programs[0]))}"><strong>${esc(p.title)}</strong><small class="school-program-channels">${esc(p.entry)}</small>${renderMajors(p.programs,esc)}</span>`).join('')}${s.offerings.length>8?`<a href="${schoolHref(s.name)}">查看全部 ${s.offerings.length} 个项目 ${icon('chevron')}</a>`:''}</div><p class="school-card-foot">学历资格 · 语言与豁免 · 申请材料 · 申请轮次 · 项目特殊要求</p></article>`).join(''):empty('没有符合筛选条件的学校','可选择全部专业、全部入学期，或清空搜索。');
+ const frame=$('#program-list'),toggle=$('.peek-options .peek-toggle');
+ frame.classList.remove('is-open');
+ for(const b of $$('.peek-options [data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===catalogMode));
+ clearPreview();
+ toggle.hidden=catalogMode==='cards';
+ if(catalogMode==='cards'){
+   frame.classList.remove('peek-frame');
+   $('#program-list').innerHTML=schools.length?schools.map(s=>`<article class="school-card"><div class="school-card-title"><div class="school-emblem">${icon('school')}</div><div><h2><a href="${schoolHref(s.name)}">${esc(s.name)}</a></h2><p>${[...new Set(s.programs.map(p=>p.year))].sort().map(esc).join(' / ')} 入学 · ${s.offerings.length} 个符合条件的项目</p></div><a class="btn primary sm" href="${schoolHref(s.name)}">查看学校 ${icon('chevron')}</a></div><div class="school-card-programs">${s.offerings.slice(0,8).map(p=>`<span title="${esc(p.programs[0].catalogOffering?.englishName || programOriginalTitle(p.programs[0]))}"><strong>${esc(p.title)}</strong><small class="school-program-channels">${esc(p.entry)}</small>${renderMajors(p.programs,esc)}</span>`).join('')}${s.offerings.length>8?`<a href="${schoolHref(s.name)}">查看全部 ${s.offerings.length} 个项目 ${icon('chevron')}</a>`:''}</div><p class="school-card-foot">学历资格 · 语言与豁免 · 申请材料 · 申请轮次 · 项目特殊要求</p></article>`).join(''):empty('没有符合筛选条件的学校','可选择全部专业、全部入学期，或清空搜索。');
+   return;
+ }
+ const records=schools.flatMap(s=>s.programs);
+ frame.innerHTML=records.length?`<div class="panel peek-scroll"><table aria-label="项目与申请轮次">
+   <thead><tr><th>学校</th><th>项目</th><th>申请类型</th><th>入学期 / 轮次</th><th>申请截止日</th><th>学费</th><th>操作</th></tr></thead>
+   <tbody>${records.map(p=>{
+     const rounds=p.rounds.filter(r=>!intake||r.intake===intake);
+     return `<tr data-peek-key="${esc(p.id)}"><td>${previewButton(displayTitle(p),esc)}<a href="${schoolHref(p.school)}">${esc(p.school)}</a></td>
+       <td class="offer-title"><a href="#program/${esc(p.id)}" title="${esc(programOriginalTitle(p))}">${esc(displayTitle(p))}</a>
+         <small>${esc(getProgramMajors(p).join('、'))}</small></td>
+       <td>${esc(programEntryLabel(p))}</td><td>${rounds.map(r=>esc(roundLabel(r))).join('<br>')||'待核对'}</td>
+       <td>${rounds.map(r=>esc(r.applyEnd||'待核对')).join('<br>')||'待核对'}</td>
+       <td>${esc(programFee(p))}</td><td><a class="btn sm" href="${schoolHref(p.school)}">查看学校 ${icon('chevron')}</a></td></tr>`;
+   }).join('')}</tbody></table></div>`:empty('没有符合筛选条件的学校','可选择全部专业、全部入学期，或清空搜索。');
+ mountPreview({frame,toggle,heading:'项目详情',esc,describe:projectPreview});
 }
 const compareGroups=new Map();
 let scopeOnly=false;
@@ -244,6 +299,22 @@ function schoolPage(name,keepSearch=false){
   root.addEventListener('input',event=>{if(event.target===input)updateCompareCount()});
   if(search){input.value=search;input.dispatchEvent(new Event('input',{bubbles:true}));}
  }
+ const projects=root.querySelector('.school-project-scroll');
+ if(projects){
+  const frame=document.createElement('div');
+  projects.before(frame);
+  frame.append(projects);
+  for(const link of projects.querySelectorAll('.school-project-link')){
+   const row=link.closest('tr');
+   row.dataset.peekKey=link.getAttribute('href').split('/')[1];
+   row.tabIndex=0;
+  }
+  const toolbar=root.querySelector('.school-projects .toolbar');
+  toolbar.insertAdjacentHTML('beforeend',toggleMarkup);
+  const refreshPreview=mountPreview({frame,toggle:toolbar.querySelector('.peek-toggle'),heading:'项目详情',esc,describe:projectPreview});
+  root.addEventListener('input',event=>{if(event.target===input)refreshPreview()});
+  projects.addEventListener('toggle',refreshPreview,true);
+ }else clearPreview();
  updateCompareCount();
  const section=location.hash.split('/')[2];if(section)schoolController.reveal(section);
 }
