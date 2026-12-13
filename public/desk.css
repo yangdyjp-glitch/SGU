@@ -1,0 +1,79 @@
+/* Use the same title, count and action rhythm as the main directory. */
+:root {
+  --desk-ink: #192d3a;
+  --desk-meta: #516676;
+  --desk-line: #dbe3e7;
+  --desk-ui: "Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Yu Gothic UI",sans-serif;
+  --desk-title: "Noto Serif SC Variable","Noto Serif SC",SimSun,serif;
+}
+:root { --desk-pine:#1a5d4d; --desk-tint:#f2f7f4; }
+.desk-heading,.pagehead.desk-head,.desk-head .desk-actions { display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px; }
+.pagehead.desk-head { min-height:70px; margin:0 0 12px; justify-content:space-between; }
+.desk-head .desk-actions { gap:10px; margin-left:auto; }
+.desk-head .desk-actions .btn, .project-actions .btn, .modal .form-actions .btn { min-height:36px; padding:7px 16px; border-radius:6px; }
+.desk-heading { min-width:0; align-items:baseline; }
+.desk-head .desk-heading { flex:1 1 480px; }
+.main .desk-heading h1,.auth-page .auth-form h2 {
+  margin:0; color:var(--desk-ink); font:700 32px/1.25 var(--desk-title); letter-spacing:normal; overflow-wrap:anywhere;
+}
+.desk-heading .desk-count { font:700 21px/1.3 Georgia,serif; color:var(--desk-pine); }
+.desk-heading p,.auth-page .auth-form p { font:14px/1.55 var(--desk-ui); color:var(--desk-meta); margin:0; }
+.main > :is(.stats,.workspace-columns,.grid2,.profile-summary,.profile-tabs,#profile-content,.catalog-workspace,.query-workspace),
+#modal-root .modal, .project-drawer, .auth-page .auth-form { font-family:var(--desk-ui); color:var(--desk-ink); }
+.main .desk-actions .btn, .project-detail .project-actions .btn,
+#modal-root .modal :is(label,input,textarea,select,.btn,.tab), .main :is(.profile-tabs,.catalog-workspace,.workspace-columns,.query-workspace,#profile-content,.grid2) :is(.btn,.tab,select,input,textarea) { font-family:var(--desk-ui); }
+.main :is(.workspace-columns,.grid2,.profile-summary,#profile-content,.catalog-workspace,.query-workspace) h2,
+.project-drawer-head h2, #modal-root .modal-head h2 { font:700 19px/1.45 var(--desk-title); color:var(--desk-ink); }
+.main :is(.workspace-columns,.grid2,.profile-summary,#profile-content,.catalog-workspace,.query-workspace) .muted { color:var(--desk-meta); }
+.main .stats,.main .profile-tabs,.catalog-workspace .toolbar,.catalog-workspace .school-card,
+.main .query-workspace .query-box,.main .panel:not(.detail-section) {
+  border:1px solid var(--desk-line); border-radius:10px; box-shadow:none; background:#fff;
+}
+.main .stats { margin-bottom:16px; padding:15px 0; }
+.main .stats .stat strong { font:700 28px/1.3 Georgia,serif; color:var(--desk-pine); }
+.main .stats .stat span { color:var(--desk-meta); font-size:14px; }
+.main .student-table th { background:var(--desk-tint); color:var(--desk-pine); font-weight:600; }
+.main .student-table td { font-size:14px; padding-block:12px; }
+.main :is(.workspace-columns,.grid2,#profile-content) .panel-head { padding:14px 18px; gap:12px; }
+.main .student-filters { flex-direction:row-reverse; }
+.main .student-filters .search,.main .catalog-workspace .search { flex:0 1 360px; width:100%; }
+.main .catalog-workspace .toolbar { padding:10px 16px; gap:12px; flex-wrap:wrap; }
+.main .catalog-workspace .school-card { margin-top:14px; padding:18px 20px; }
+.main .catalog-workspace .school-card h2 { font-size:22px; }
+.main .profile-hero { padding:16px; gap:12px; }
+.main .profile-hero .avatar { width:42px; height:42px; font-size:19px; border-radius:8px; }
+.main .profile-grid { padding:16px; gap:14px; font-size:14px; }
+.main .profile-tabs { padding:10px 14px; }
+.main .profile-tabs .tab,.modal .form-tabs .tab { padding:8px 14px; border:1px solid transparent; border-radius:6px; font-size:14px; }
+.main .profile-tabs .tab.active,.modal .form-tabs .tab.active { border-color:#afcebe; color:var(--desk-pine); font-weight:600; }
+.main .query-workspace { max-width:none; }
+.main .query-workspace .query-box { padding:18px 20px; }
+.main .query-workspace .query-box:focus-within { border-color:var(--desk-pine); }
+.main .query-workspace .query-input { font-size:17px; line-height:1.75; }
+.main .query-workspace .suggestion { border-radius:6px; font:14px/1.5 var(--desk-ui); padding:8px 12px; }
+.main .project-heading-panel .program-title { align-items:flex-start; gap:16px; }
+.main .project-heading-panel .program-title > div:first-child { min-width:0; }
+.main .project-heading-panel .desk-heading { margin-bottom:8px; }
+.project-heading-panel .source-panel { background:var(--desk-tint); }
+#modal-root .modal { border-radius:12px; }
+#modal-root .modal-head { padding:16px 24px; border-color:var(--desk-line); }
+#modal-root .modal-head h2 { font-size:21px; }
+#modal-root .form-tabs { display:flex; flex-wrap:wrap; gap:6px; padding-bottom:12px; }
+#modal-root .modal .form-actions { background:#fff; border-top:1px solid var(--desk-line); }
+#modal-root .modal .form-actions .btn { min-width:80px; }
+.auth-page .auth-form { padding:24px; background:#f5f6f6; }
+.auth-page .auth-form form { max-width:436px; background:white; border:1px solid var(--desk-line); border-top:4px solid var(--desk-pine); border-radius:12px; padding:30px 34px; }
+.auth-page .auth-form h2 { margin-bottom:8px; font-size:28px; }
+.auth-page .auth-form p { margin-bottom:20px; }
+.auth-page .auth-form :is(input,button) { font-family:var(--desk-ui); }
+:is(.main,#modal-root,.auth-page) :is(button,a):focus-visible { outline:2px solid var(--desk-pine); outline-offset:2px; }
+@media(min-width:1150px) {
+  .main .profile-summary { display:grid; grid-template-columns:minmax(205px,1.3fr) 4fr; align-items:center; }
+  .main .profile-grid { border-top:none; border-left:1px solid var(--desk-line); }
+}
+@media(max-width:900px) {
+  .main .desk-heading h1 { font-size:26px; }
+  .desk-head .desk-actions { margin-left:0; }
+  .main .student-filters { flex-direction:column; }
+  .main .student-filters .search,.main .catalog-workspace .search { flex:auto; }
+}
