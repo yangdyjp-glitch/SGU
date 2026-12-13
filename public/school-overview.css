@@ -61,6 +61,7 @@
 @media (min-width: 981px) {
   .modal-body:has(> .compare-grid) {
     display: flex;
+    flex-direction: column;
     min-height: 0;
     overflow: hidden;
   }
@@ -179,7 +180,11 @@
 .sgu .school-detail .offering-summary .program-majors{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin:0;max-width:100%}
 .offering-summary .major-label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .sgu .offering-summary .major-inferred{flex-basis:auto;margin:0;background:#fcf3de;padding:2px 7px;color:#824213;border-radius:4px;font-size:12px}
-.comparison-controls{padding-bottom:14px}
+.comparison-controls{flex:none;padding-bottom:14px}
+.comparison-controls .btn{border:1px solid var(--line);border-radius:6px;font-size:14px}
+.compare-grid tbody :is(td,th),.compare-grid thead th{font-family:"Microsoft YaHei","PingFang SC","Yu Gothic UI",sans-serif;font-size:14px;line-height:1.6}
+.compare-grid thead th,.compare-grid tbody th{color:var(--pine);font-weight:650}
+.compare-grid thead th{background:#f1f7f4}
 .comparison-controls [data-act=close]{margin-left:auto}
 .comparison-controls [aria-pressed=true]{color:white;background:var(--pine)}
 .compare-grid [hidden]{display:none}
