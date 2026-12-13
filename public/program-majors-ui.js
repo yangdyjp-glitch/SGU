@@ -7,10 +7,13 @@ export function majorQueryOptions(programs,selected=[]) {
  const values=[...new Set([...majorCatalog,...majorFilterOptions(programs),...selected])];
  return [['','全部专业'],...(selected.length>1?[[selected.join('|'),selected.join(' 或 ')]]:[]),...values.map(v=>[v,v===unspecifiedMajor?'待确认':v])];
 }
-export function renderMajors(input,esc,{note=true}={}) {
+export function renderMajors(input,esc,{note=true,compact=false}={}) {
  const records=Array.isArray(input)?input:[input];
  const majors=[...new Set(records.flatMap(getProgramMajors))];
- return `<span class="program-majors"><span class="major-label">专业</span>${majors.length?majors.map(v=>`<span class="tag">${esc(v)}</span>`).join(''):'<span class="muted">待确认</span>'}${note&&records.some(majorsAreInferred)?'<small class="muted major-inferred">根据已有项目名称／方向归类，待核对</small>':''}</span>`;
+ const noteText='根据已有项目名称／方向归类，待核对';
+ const hint=note && records.some(majorsAreInferred)
+   ? `<small class="muted major-inferred" title="${noteText}">${compact?'待核对':noteText}</small>`:'';
+ return `<span class="program-majors"><span class="major-label">专业</span>${majors.length?majors.map(v=>`<span class="tag">${esc(v)}</span>`).join(''):'<span class="muted">待确认</span>'}${hint}</span>`;
 }
 export function renderMajorEditor(program,esc) {
  const selected=getProgramMajors(program),other=selected.filter(v=>!majorCatalog.includes(v));

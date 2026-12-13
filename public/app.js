@@ -220,7 +220,7 @@ function schoolPage(name,keepSearch=false){
   $('[data-school-entry="'+entryGroup+'"]').focus({preventScroll:true});
  },onError:error=>toast(error.message)});
  const bar=document.createElement('div');bar.className='flex wrap';bar.id='comparison-list';
- root.querySelector('.school-overview-nav')?.after(bar);
+ root.querySelector('.school-entry-bar')?.append(bar);
  const input=root.querySelector('[data-school-project-search]');
  if(input){
   root.addEventListener('input',event=>{if(event.target===input)updateCompareCount()});
@@ -237,9 +237,14 @@ function updateCompareCount(){
  if(!bar)return;
  const visible=new Set($$('[data-compare]').filter(el=>!el.closest('[hidden]')).map(el=>el.dataset.compare));
  const hidden=[...selectedCompare].filter(id=>!visible.has(id)).length;
+ const labels=buildProgramLabels([...selectedCompare].map(program).filter(Boolean));
  bar.innerHTML=selectedCompare.size?
-  [...selectedCompare].map(id=>button(esc(program(id)?.code||programRequirementName(program(id))||id)+' ×','remove-compare','data-id="'+esc(id)+'"','ghost sm')).join('')+
-  (hidden?'筛选外 '+hidden+' 项':'')+
+  '<span class="selection-total">已选 '+selectedCompare.size+' 项</span>'+
+  [...selectedCompare].map(id=>{
+    const label=esc(labels.get(id)||program(id)?.code||id);
+    return button(label+' ×','remove-compare','aria-label="移除 '+label+'" data-id="'+esc(id)+'"','ghost sm');
+  }).join('')+
+  (hidden?'<span class="selection-total">筛选外 '+hidden+' 项</span>':'')+
   button(scopeOnly?'恢复全部要求':'仅看已选要求','scope-compare','','sm')+
   (!($('[data-act="compare-programs"]'))?button('比较所选项目','compare-programs','','sm'):''):'';
  if(scopeOnly&&$('[data-school-project-count]'))$('[data-school-project-count]').textContent='下方要求仅显示已选 '+selectedCompare.size+' 项';
@@ -451,7 +456,39 @@ if(act==='program-history')return await versionsDialog(b.dataset.id);
 if(act==='version-diff'){const vs=await api('/versions?programId='+b.dataset.id),v=vs.find(x=>x.id===b.dataset.record),prev=vs.find(x=>x.program_id===v.program_id&&x.version===v.version-1);showModal(`${programLabel(program(b.dataset.id))} v${v.version} 的变更`,prev?diffTable(diffValues(prev.data,v.data)):`<p class="note">初始版本</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(v.data,null,2))}</pre>`,true);return;}
 if(act==='restore'){if(!confirm(`将${b.dataset.id}完整规则恢复为v${b.dataset.version}内容，并生成新版本？`))return;await api('/restore',{programId:b.dataset.id,version:Number(b.dataset.version),expectedVersion:Number(b.dataset.current)});await refreshData();toast('已回档并生成新版本');return versionsDialog(b.dataset.id);}
 if(act==='event-detail'){const events=await api('/events'),ev=events.find(x=>x.id===b.dataset.id);return showModal('学生资料修改差异',diffTable(diffValues(ev.detail.before||{},ev.detail.after||{})),true);}
-if(act==='compare-programs'){const pp=[...selectedCompare].map(program).filter(Boolean);if(pp.length<2)return toast('请先勾选至少两个项目');const labels=buildProgramLabels(pp);showModal('项目要求对比',`<div class="compare-grid" role="region" aria-label="项目要求对比表" tabindex="0"><table><thead><tr><th>要求</th>${pp.map(p=>`<th title="${esc(programOriginalTitle(p))}">${esc(labels.get(p.id))}<small class="compare-project-context">${esc(p.school)} · ${esc(p.year)} · ${esc(programEntryLabel(p))}</small></th>`).join('')}</tr></thead><tbody>${[['入学期',p=>[...new Set(p.rounds.map(r=>r.intake))].join(' / ')],['学历资格',p=>buildQualificationRows([p],data.programs,data.catalogReferences?.qualifications).filter(row=>row.cells[0].accepted).map(row=>row.label).join(' / ')],['IELTS',p=>minimumScoreText(p.language.find(l=>l.exam==='IELTS Academic Module'))],['TOEFL（1–6）',p=>minimumScoreText(p.language.find(l=>l.exam==='TOEFL iBT'&&l.scale==='1–6'))],['英语豁免',p=>p.waivers.map(w=>w.label).join('；')],['筛选',p=>p.interview.detail],['材料',p=>p.materials.map(m=>m.label+(m.required===false?'（选交）':'')).join('；')||'未列明'],['学费',p=>tuitionText(p.tuition,p.year)]].map(([n,fn])=>`<tr><th>${n}</th>${pp.map(p=>`<td>${esc(fn(p))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,true);return;}
+if(act==='compare-programs'){
+ const pp=[...selectedCompare].map(program).filter(Boolean);
+ if(pp.length<2)return toast('请先勾选至少两个项目');
+ const labels=buildProgramLabels(pp);
+ const sections=[['入学期',p=>[...new Set(p.rounds.map(r=>r.intake))].join(' / ')],['学历资格',p=>buildQualificationRows([p],data.programs,data.catalogReferences?.qualifications).filter(row=>row.cells[0].accepted).map(row=>row.label).join(' / ')],['IELTS',p=>minimumScoreText(p.language.find(l=>l.exam==='IELTS Academic Module'))],['TOEFL（1–6）',p=>minimumScoreText(p.language.find(l=>l.exam==='TOEFL iBT'&&l.scale==='1–6'))],['英语豁免',p=>p.waivers.map(w=>w.label).join('；')],['筛选',p=>p.interview.detail],['材料',p=>p.materials.map(m=>m.label+(m.required===false?'（选交）':'')).join('；')||'未列明'],['学费',p=>tuitionText(p.tuition,p.year)]];
+ const rows=sections.map(([n,fn])=>{
+   const values=pp.map(fn);
+   return `<tr data-identical="${new Set(values).size===1}"><th>${n}</th>${values.map(value=>'<td>'+esc(value)+'</td>').join('')}</tr>`;
+ });
+ showModal('项目要求对比',`<div class="comparison-controls">
+   <button type="button" class="btn ghost sm" aria-pressed="false" data-act="compare-differences">只看差异</button>
+   <span class="muted small" role="status" data-compare-status>全部 ${rows.length} 项要求</span>
+   ${button('返回完整要求','close','','ghost sm')}
+   ${$('.school-projects .source-panel')?button('查看原文与版本','compare-sources','','ghost sm'):''}
+ </div><div class="compare-grid" role="region" aria-label="项目要求对比表" tabindex="0"><table><thead><tr><th>要求</th>${pp.map(p=>`<th title="${esc(programOriginalTitle(p))}">${esc(labels.get(p.id))}<small class="compare-project-context">${esc(p.school)} · ${esc(p.year)} · ${esc(programEntryLabel(p))}</small></th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`,true);
+ return;
+}
+if(act==='compare-differences'){
+ const only=b.getAttribute('aria-pressed')!=='true';
+ const rows=$$('.compare-grid [data-identical]');
+ rows.forEach(row=>row.hidden=only&&row.dataset.identical==='true');
+ b.setAttribute('aria-pressed',String(only));b.textContent=only?'显示全部要求':'只看差异';
+ const count=rows.filter(row=>!row.hidden).length;
+ $('[data-compare-status]').textContent=only?(count?count+' 项要求存在差异':'所列要求相同'):'全部 '+count+' 项要求';
+ return;
+}
+if(act==='compare-sources'){
+ closeModal();
+ const panel=$('.school-projects .source-panel');
+ panel?.scrollIntoView({block:'center'});
+ panel?.querySelector('a,summary,.source-switch')?.focus({preventScroll:true});
+ return;
+}
 if(act==='document')return await documentDialog(b.dataset.id);
 if(act==='open-settings'||act==='open-published-program'){closeModal();return;}
 if(act==='confirm-document'){b.disabled=true;try{const result=await api('/documents/'+b.dataset.id+'/confirm',{expectedReviewVersion:Number(b.dataset.version),confirmed:true,action:b.dataset.action});applyDocumentSnapshots([result.document]);await refreshData();if(location.hash==='#library')libraryPage();await documentDialog(b.dataset.id,true);toast('已整体确认入库，完整规则与版本已保存');}catch(error){if(error.status===409)await documentDialog(b.dataset.id,true);throw error;}return;}
