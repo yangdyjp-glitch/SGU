@@ -57,6 +57,7 @@ async function bootstrapData(view, target, documentsMode) {
   ]);
   return { students, ...programData, documents, revision: revision?.value, team };
 }
+import { managementEvents } from './lib/overview.mjs';
 const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');
  res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self' 'sha256-${startupHash}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
@@ -89,6 +90,11 @@ const server=http.createServer(async(req,res)=>{
     rateLimit(req);const u=(await db.prepare('SELECT * FROM users WHERE login=?').get(String(body.login||'').toLowerCase()));if(!u||!passwordVerify(String(body.password||''),u.password))fail('账号或密码不正确',401);const sess=await newSession(u.id);return send(res,200,{user:safeUser(u),csrf:sess.csrf},{'Set-Cookie':`sgu_session=${sess.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${process.env.COOKIE_SECURE==='true'||expectedOrigin(req)?.startsWith('https://')?'; Secure':''}`});
    }
    if(!user)fail('请先登录',401);
+   if(path==='/api/tyai/overview'){
+    if(req.method!=='GET'||!portal?.overview||user.role!=='admin')fail('需要管理总览权限',403);
+    res.setHeader('Cache-Control','private, no-store');
+    return send(res,200,await managementEvents(db,portal.overview));
+   }
    if(path==='/api/auth/logout'&&req.method==='POST'){await db.prepare('DELETE FROM sessions WHERE token=?').run(hashToken(token));return send(res,200,{ok:true},{'Set-Cookie':'sgu_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});}
    if(path==='/api/bootstrap'&&req.method==='GET'){
     const view=url.searchParams.get('view'), target=url.searchParams.get('target')||'';
