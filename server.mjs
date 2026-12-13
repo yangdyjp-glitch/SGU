@@ -21,6 +21,8 @@ import { createRequestOrigin } from './lib/request-origin.mjs';
 import { loadFile, saveFile } from './lib/file-store.mjs';
 import { cloudPDFEnabled } from './lib/cloud-pdf.mjs';
 import { sendJson, sendContent } from './lib/http-response.mjs';
+import { matchHistory } from './lib/match-history.mjs';
+import { handoff } from './public/handoff.js';
 import { createSelectionCatalog } from './lib/selection-catalog.mjs';
 import { createWorkspaceOverview } from './lib/workspace-overview.mjs';
 const selectionCatalog = createSelectionCatalog(db);
@@ -95,7 +97,7 @@ const server=http.createServer(async(req,res)=>{
     res.setHeader('Server-Timing',`identity;dur=${(readStart-authStart).toFixed(1)},workspace;dur=${(performance.now()-readStart).toFixed(1)}`);
     return send(res,200,{user:safeUser(user),csrf:user.csrf,...workspace,capabilities:{combinedQuery:true,model:llmEnabled(),mineru:Boolean(process.env.MINERU_BIN),pdf:cloudPDFEnabled()?'cloud':process.env.MINERU_BIN?'mineru':null}});
    }
-   if(path==='/api/revision'&&req.method==='GET')return send(res,200,{revision:(await db.prepare("SELECT value FROM meta WHERE key='revision'").get())?.value});
+   if(path==='/api/revision'&&req.method==='GET')return send(res,200,{userId:user.id,revision:(await db.prepare("SELECT value FROM meta WHERE key='revision'").get())?.value});
    if(path==='/api/openai'&&req.method==='GET')return send(res,200,await openAIStatus());
    if((path==='/api/openai'||path==='/api/openai/check')&&req.method==='POST'){
     if(user.role!=='admin')fail('请由管理员配置模型连接',403);
@@ -114,8 +116,19 @@ const server=http.createServer(async(req,res)=>{
    if(path==='/api/match'&&req.method==='POST'){
     const snapshot=await transaction(async()=>{const student=await getStudent(body.studentId);if(!student)fail('学生不存在',404);const programs=(await selectionCatalog.load()).programs,results=matchAll(student,programs,{simulation:Boolean(body.simulation)}),id=randomUUID();const snapshot={id,student,programs,results,actor,createdAt:now(),simulation:Boolean(body.simulation)};await db.prepare('INSERT INTO matches VALUES(?,?,?,?,?)').run(id,student.id,JSON.stringify(snapshot),actor,snapshot.createdAt);await event('match',student.name,actor,{matchId:id});return snapshot;});return send(res,200,snapshot);
    }
-   if(path==='/api/matches'&&req.method==='GET'){const id=url.searchParams.get('studentId');return send(res,200,(await db.prepare('SELECT id,student_id,data,actor,created_at FROM matches ORDER BY created_at DESC LIMIT 200').all()).filter(r=>!id||r.student_id===id).map(r=>{const d=JSON.parse(r.data);return {id:r.id,studentId:r.student_id,name:d.student.name,actor:r.actor,createdAt:r.created_at,counts:Object.fromEntries(['pass','conditional','unknown','fail'].map(s=>[s,d.results.filter(x=>x.state===s).length])),simulation:d.simulation};}));}
-   if(path.startsWith('/api/matches/')&&req.method==='GET'){const row=await db.prepare('SELECT data FROM matches WHERE id=?').get(path.split('/').pop());if(!row)fail('匹配记录不存在',404);return send(res,200,JSON.parse(row.data));}
+   if(path==='/api/matches'&&req.method==='GET')return send(res,200,await matchHistory(db,url.searchParams));
+   if(path.startsWith('/api/matches/')&&req.method==='GET'){
+    const row=await db.prepare('SELECT data FROM matches WHERE id=?').get(path.split('/').pop());
+    if(!row)fail('匹配记录不存在',404);
+    const snapshot=JSON.parse(row.data);
+    if(url.searchParams.has('brief')){
+      const index=Number(url.searchParams.get('brief'));
+      const summary=Number.isSafeInteger(index)&&index>=0&&handoff(snapshot,index);
+      if(!summary)fail('匹配项目不存在',404);
+      return send(res,200,summary);
+    }
+    return send(res,200,snapshot);
+   }
    if(path==='/api/combination'&&req.method==='POST')return send(res,200,checkCombination(body.selections||[],await getPrograms()));
    if(path==='/api/query/interpret'&&req.method==='POST'){const t=String(body.text||'').slice(0,2000);return send(res,200,await interpretQuery(t,parseQuery(t)));}
    if(path==='/api/query'&&req.method==='POST'){

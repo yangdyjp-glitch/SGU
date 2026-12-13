@@ -1,7 +1,8 @@
 import { renderProjectDetail, setupDetailHints } from './project-detail.js';
 import { logoutTyai, openTyaiLogin, sguPath, usesTyai } from './portal.js';
 import { catalogForHash, bootstrapPath } from './bootstrap-request.js';
-import { groupSchools, createSchoolOverview, schoolHref } from './school-detail.js';
+import { handoff } from './handoff.js';
+import { schoolYearPrograms, groupSchools, createSchoolOverview, schoolHref } from './school-detail.js';
 import { offeringCountText } from './catalog-offerings.js';
 import { mountSchoolOverview } from './school-overview.js';
 import { setupTableScrolling } from './table-scroll.js';
@@ -96,7 +97,26 @@ function hasCatalog({view,target}) {
  if(view===data.catalogView&&target===data.catalogTarget)return true;
  return view==='program'&&Array.isArray(program(target)?.language);
 }
-let dataRequest=0;
+let dataRequest=0, profileRequest=0, nextMatchId='';
+const recentSchools=new Map();
+function currentProfile(id){
+ return !!id && $('#profile-content')?.dataset.student===id && location.hash==='#student/'+id;
+}
+function profileGuard(id){
+ const node=$('#profile-content'), seq=++profileRequest, epoch=routeEpoch;
+ return ()=>seq===profileRequest && epoch===routeEpoch && node===$('#profile-content') && currentProfile(id);
+}
+function validMatch(){return match&&currentProfile(match.student.id)}
+async function restoreSchool(scope,current){
+ const saved=recentSchools.get(scope.target);
+ if(!saved||saved.until<Date.now())return false;
+ const check=await api('/revision');
+ if(!current())return true;
+ if(check.userId!==auth?.id||check.revision!==saved.revision||data.revision!==saved.revision){
+   recentSchools.clear();return false;
+ }
+ data={...data,...saved.fields};return true;
+}
 async function refreshData(scope={view:'full'},current=()=>true) {
  const request=++dataRequest;
  const path=bootstrapPath(scope), initial=window.sguInitialBootstrap;
@@ -106,6 +126,12 @@ async function refreshData(scope={view:'full'},current=()=>true) {
  if(request!==dataRequest||!current())return false;
  fresh.documents=fresh.documents.map(d=>mergeDocumentSnapshot(data?.documents.find(old=>old.id===d.id),d));
  rememberPresentedMajors(fresh.programs);
+ if(auth?.id!==fresh.user?.id || data?.revision!==fresh.revision)recentSchools.clear();
+ if(scope.view==='school' && fresh.catalogView==='school'){
+   const {programs,catalogView,catalogTarget,catalogReferences,unlistedPrograms}=fresh;
+   recentSchools.set(scope.target,{revision:fresh.revision,until:Date.now()+180000,fields:{programs,catalogView,catalogTarget,catalogReferences,unlistedPrograms}});
+   if(recentSchools.size>5)recentSchools.delete(recentSchools.keys().next().value);
+ }
  data=fresh;csrf=data.csrf;auth=data.user;applyDocumentSnapshots(data.documents);
  return true;
 }
@@ -146,11 +172,11 @@ function renderStudentRows(){const term=($('#student-search')?.value||'').toLowe
 async function profile(id){const s=student(id);if(!s){$('#main').innerHTML=empty('学生不存在');return;}$('#main').innerHTML=pageHead(s.name+'的选校档案','资料未填写的部分保持待核实，目标分数仅用于模拟。',button(icon('edit')+' 编辑资料','edit-student',`data-id="${id}"`)+button(icon('refresh')+' 开始匹配','match',`data-id="${id}"`,'primary'))+`<section class="panel section"><div class="profile-hero"><div class="avatar">${esc(s.name[0])}</div><div><div class="flex"><h2>${esc(s.name)}</h2>${tag(s.intake||'入学期待定')}</div><p class="muted">${esc(s.school||'学校未填写')}　${esc(s.curriculum||'课程待核实')}</p></div></div><div class="profile-grid">${[['资格类型',qualificationSummary(s)||'未填写'],['资格取得',s.graduationDate||'日期待核实'],['国籍',(s.nationalities||[]).join(' / ')||'未填写'],['语言成绩',s.exams?.map(e=>`${e.exam} ${e.score??'—'}`).join(' / ')||'未填写']].map(([l,v])=>`<div class="info-cell"><small>${l}</small><strong>${esc(v)}</strong></div>`).join('')}</div></section><div class="tabs section"><button class="tab active" data-act="profile-tab" data-tab="results">项目匹配</button><button class="tab" data-act="profile-tab" data-tab="materials">材料准备</button><button class="tab" data-act="profile-tab" data-tab="candidates">候选清单 <span class="small">${s.candidates?.length||0}</span></button><button class="tab" data-act="profile-tab" data-tab="history">匹配历史</button></div><div id="profile-content" data-student="${id}">${empty('开始一次有依据的匹配','点击“开始匹配”，逐项检查学历、语言和身份条件。')}</div>`;match=null;}
 let resultFilter='all';
 function checkRows(checks){return checks.map(c=>`<div class="check ${esc(c.state)}">${icon(c.state==='pass'?'check':c.state==='fail'?'close':c.state==='conditional'?'clock':'alert')}<div><strong>${esc(c.label)}</strong>${c.reason?`<p class="muted small">${copy(c.reason)}</p>`:''}</div>${evidence(c.source)}</div>`).join('');}
-function renderMatches(){const results=match.results.filter(r=>resultFilter==='all'||r.state===resultFilter);const stale=match.programs.some(p=>program(p.id)?.version!==p.version);const s=match.student;$('#profile-content').innerHTML=`${match.simulation?'<div class="note warning section">模拟匹配包含目标分数，不代表学生已经取得对应成绩。</div>':''}${stale?'<div class="note warning section">部分项目规则已有更新。这份结果保留原版本，可重新匹配比较。</div>':''}<div class="between section wrap"><div><h2>匹配结果 <span class="muted small">${match.results.length} 个项目轮次</span></h2><p class="muted small">${fmt(match.createdAt)} · ${esc(match.actor)} · 学生资料 v${s.revision}</p></div><div class="flex">${button('用目标成绩模拟','simulate',`data-id="${s.id}"`,'sm')}${button(icon('download')+' 导出结果','export-match','','sm')}</div></div><div class="tabs section">${[['all','全部'],['pass','符合条件'],['conditional','附条件'],['unknown','待核实'],['fail','当前不满足']].map(([k,n])=>`<button class="tab ${resultFilter===k?'active':''}" data-act="result-filter" data-filter="${k}">${n} <small>${k==='all'?match.results.length:match.results.filter(r=>r.state===k).length}</small></button>`).join('')}</div><section class="panel">${results.length?results.map((r,i)=>{const p=match.programs.find(p=>p.id===r.programId);const key=`${r.programId}:${r.roundId}`;return `<article class="result"><div class="result-summary"><span class="monogram program-code" aria-hidden="true">${icon('graduation')}</span><div class="grow"><h3><a href="#program/${r.programId}" title="${esc(programOriginalTitle(p))}">${esc(displayName(p,match.programs))}</a></h3><p>${esc(r.intake)} 入学 · 第${r.round}轮 · 规则 v${r.version}${r.path?` · 适用资格：${esc(p.paths.find(path=>path.id===r.path)?.label||'待核实')}`:''}</p></div>${badge(stateName[r.state],r.state)}${badge(r.window.label,r.window.status)}<button class="icon-btn" data-act="toggle-result" data-index="${match.results.indexOf(r)}" aria-label="展开${esc(r.programName)}判断依据" aria-expanded="false">${icon('chevron')}</button></div><div class="result-details hidden" id="result-${match.results.indexOf(r)}"><div class="grid2 section"><div class="check-group">${r.generalEducation?`<h4>日本大学一般入学资格 ${badge(stateName[r.generalEducation.state],r.generalEducation.state)}</h4><details><summary>查看一般入学资格路径与待核实项</summary>${r.generalEducation.paths.map(path=>`<details ${path.state==='pass'||path.state==='conditional'?'open':''}><summary>${esc(path.label)} ${badge(stateName[path.state],path.state)}</summary>${checkRows(path.checks)}</details>`).join('')}<a href="${esc(r.generalEducation.source.url)}" target="_blank" rel="noopener">MEXT 依据</a></details>`:''}<h4>项目学历资格 ${badge(stateName[r.education.state],r.education.state)}</h4>${r.education.paths.map(path=>`<details ${path.state==='pass'||path.state==='conditional'?'open':''}><summary>${esc(path.label)} ${badge(stateName[path.state],path.state)}</summary>${path.attempts?.length>1?path.attempts.map(a=>`<details><summary>${esc(a.qualificationName||'未填写资格')} ${badge(stateName[a.state],a.state)}</summary>${checkRows(a.checks)}</details>`).join(''):checkRows(path.checks)}</details>`).join('')}</div><div class="check-group"><h4>英语证明 ${badge(stateName[r.language.state],r.language.state)}</h4>${r.language.attempts.length?r.language.attempts.map(a=>`<div class="check ${a.state}">${icon(a.state==='pass'?'check':'alert')}<div><strong>${esc(a.label)}</strong><p class="muted small">${copy(a.reason)}</p>${checkRows(a.checks||[])}</div>${evidence(a.source)}</div>`).join(''):'<p class="muted small">未提供可用的实际考试成绩</p>'}${r.language.waivers.map(w=>`<details><summary>${esc(w.label)} ${badge(stateName[w.state],w.state)}</summary>${checkRows(w.checks)}</details>`).join('')}</div></div>${r.hard.length?`<div class="check-group section"><h4>其他适用条件</h4>${checkRows(r.hard)}</div>`:''}${r.conditions.length?`<div class="note section">${r.conditions.map(esc).join('<br>')}</div>`:''}${r.missing.length?`<div class="note warning section">待核实：${r.missing.map(esc).join('；')}</div>`:''}<div class="grid2 section"><div><h4>申请窗口</h4><p class="muted small">${p.rounds.find(x=>x.id===r.roundId)?.applyStart} 10:00 至 ${p.rounds.find(x=>x.id===r.roundId)?.applyEnd} 23:00（日本时间）</p></div><div><h4>材料与偏好</h4><p class="muted small">必需材料待准备 ${r.materials.filter(m=>m.required&&m.preparation!=='ready'&&m.stage==='申请').length} 项；不改变资格结论。</p>${r.preferences.map(pr=>`<p class="small">${esc(pr.label)}：${badge(pr.state==='pass'?'符合偏好':pr.state==='fail'?'不符偏好':'待核实',pr.state)} ${esc(pr.reason)}</p>`).join('')}</div></div><div class="between wrap"><a class="link" href="#program/${r.programId}">查看完整项目要求</a>${button((student(s.id).candidates||[]).includes(key)?'移出候选清单':'加入候选清单','candidate',`data-key="${key}" data-student="${s.id}"`,'sm')}</div></div></article>`;}).join(''):empty('这一组没有结果','可切换其他分组；未收录的入学期不会自动套用旧年份要求。')}</section><p class="feedback-line">结论仅判断已收录的公开申请条件，录取由学校评审决定。材料准备状态和申请窗口单独显示。</p>`;}
-async function profileTab(tab){const id=$('#profile-content').dataset.student,s=student(id);$$('[data-act="profile-tab"]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='results'){if(match)renderMatches();else $('#profile-content').innerHTML=empty('尚未进行匹配','点击上方“开始匹配”查看条件与证据。');}
+function renderMatches(){if(!validMatch())return;const results=match.results.filter(r=>resultFilter==='all'||r.state===resultFilter);const stale=match.programs.some(p=>program(p.id)?.version!==p.version);const s=match.student;$('#profile-content').innerHTML=`${match.simulation?'<div class="note warning section">模拟匹配包含目标分数，不代表学生已经取得对应成绩。</div>':''}${stale?'<div class="note warning section">部分项目规则已有更新。这份结果保留原版本，可重新匹配比较。</div>':''}<div class="between section wrap"><div><h2>匹配结果 · ${esc(s.name)} <span class="muted small">${match.results.length} 个项目轮次</span></h2><p class="muted small">${fmt(match.createdAt)} · ${esc(match.actor)} · 学生资料 v${s.revision}</p></div><div class="flex">${button('用目标成绩模拟','simulate',`data-id="${s.id}"`,'sm')}${button(icon('download')+' 导出结果','export-match','','sm')}</div></div><div class="tabs section">${[['all','全部'],['pass','符合条件'],['conditional','附条件'],['unknown','待核实'],['fail','当前不满足']].map(([k,n])=>`<button class="tab ${resultFilter===k?'active':''}" data-act="result-filter" data-filter="${k}">${n} <small>${k==='all'?match.results.length:match.results.filter(r=>r.state===k).length}</small></button>`).join('')}</div><section class="panel">${results.length?results.map((r,i)=>{const p=match.programs.find(p=>p.id===r.programId);const key=`${r.programId}:${r.roundId}`;return `<article class="result"><div class="result-summary"><span class="monogram program-code" aria-hidden="true">${icon('graduation')}</span><div class="grow"><h3><a href="#program/${r.programId}" title="${esc(programOriginalTitle(p))}">${esc(displayName(p,match.programs))}</a></h3><p>${esc(r.intake)} 入学 · 第${r.round}轮 · 规则 v${r.version}${r.path?` · 适用资格：${esc(p.paths.find(path=>path.id===r.path)?.label||'待核实')}`:''}</p></div>${badge(stateName[r.state],r.state)}${badge(r.window.label,r.window.status)}<button class="icon-btn" data-act="toggle-result" data-index="${match.results.indexOf(r)}" aria-label="展开${esc(r.programName)}判断依据" aria-expanded="false">${icon('chevron')}</button></div><div class="result-details hidden" id="result-${match.results.indexOf(r)}"><div class="grid2 section"><div class="check-group">${r.generalEducation?`<h4>日本大学一般入学资格 ${badge(stateName[r.generalEducation.state],r.generalEducation.state)}</h4><details><summary>查看一般入学资格路径与待核实项</summary>${r.generalEducation.paths.map(path=>`<details ${path.state==='pass'||path.state==='conditional'?'open':''}><summary>${esc(path.label)} ${badge(stateName[path.state],path.state)}</summary>${checkRows(path.checks)}</details>`).join('')}<a href="${esc(r.generalEducation.source.url)}" target="_blank" rel="noopener">MEXT 依据</a></details>`:''}<h4>项目学历资格 ${badge(stateName[r.education.state],r.education.state)}</h4>${r.education.paths.map(path=>`<details ${path.state==='pass'||path.state==='conditional'?'open':''}><summary>${esc(path.label)} ${badge(stateName[path.state],path.state)}</summary>${path.attempts?.length>1?path.attempts.map(a=>`<details><summary>${esc(a.qualificationName||'未填写资格')} ${badge(stateName[a.state],a.state)}</summary>${checkRows(a.checks)}</details>`).join(''):checkRows(path.checks)}</details>`).join('')}</div><div class="check-group"><h4>英语证明 ${badge(stateName[r.language.state],r.language.state)}</h4>${r.language.attempts.length?r.language.attempts.map(a=>`<div class="check ${a.state}">${icon(a.state==='pass'?'check':'alert')}<div><strong>${esc(a.label)}</strong><p class="muted small">${copy(a.reason)}</p>${checkRows(a.checks||[])}</div>${evidence(a.source)}</div>`).join(''):'<p class="muted small">未提供可用的实际考试成绩</p>'}${r.language.waivers.map(w=>`<details><summary>${esc(w.label)} ${badge(stateName[w.state],w.state)}</summary>${checkRows(w.checks)}</details>`).join('')}</div></div>${r.hard.length?`<div class="check-group section"><h4>其他适用条件</h4>${checkRows(r.hard)}</div>`:''}${r.conditions.length?`<div class="note section">${r.conditions.map(esc).join('<br>')}</div>`:''}${r.missing.length?`<div class="note warning section">待核实：${r.missing.map(esc).join('；')}</div>`:''}<div class="grid2 section"><div><h4>申请窗口</h4><p class="muted small">${p.rounds.find(x=>x.id===r.roundId)?.applyStart} 10:00 至 ${p.rounds.find(x=>x.id===r.roundId)?.applyEnd} 23:00（日本时间）</p></div><div><h4>材料与偏好</h4><p class="muted small">必需材料待准备 ${r.materials.filter(m=>m.required&&m.preparation!=='ready'&&m.stage==='申请').length} 项；不改变资格结论。</p>${r.preferences.map(pr=>`<p class="small">${esc(pr.label)}：${badge(pr.state==='pass'?'符合偏好':pr.state==='fail'?'不符偏好':'待核实',pr.state)} ${esc(pr.reason)}</p>`).join('')}</div></div><div class="between wrap"><a class="link" href="#program/${r.programId}">查看完整项目要求</a>${button('交接摘要','handoff',`data-index="${match.results.indexOf(r)}"`,'sm')}${button((student(s.id).candidates||[]).includes(key)?'移出候选清单':'加入候选清单','candidate',`data-key="${key}" data-student="${s.id}"`,'sm')}</div></div></article>`;}).join(''):empty('这一组没有结果','可切换其他分组；未收录的入学期不会自动套用旧年份要求。')}</section><p class="feedback-line">结论仅判断已收录的公开申请条件，录取由学校评审决定。材料准备状态和申请窗口单独显示。</p>`;}
+async function profileTab(tab,page=1){const id=$('#profile-content').dataset.student,s=student(id),current=profileGuard(id);if(!current())return;$$('[data-act="profile-tab"]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='results'){if(match)renderMatches();else $('#profile-content').innerHTML=empty('尚未进行匹配','点击上方“开始匹配”查看条件与证据。');}
 if(tab==='materials'){const all=new Map();data.programs.forEach(p=>p.materials.forEach(m=>{if(!all.has(m.id))all.set(m.id,{...m,programs:[]});all.get(m.id).programs.push(p.id);}));$('#profile-content').innerHTML=`<section class="panel"><div class="panel-head"><h2>材料准备</h2><span class="muted small">准备状态与实质资格分开记录</span></div><div class="panel-body"><div class="note section">这里记录材料是否已准备；推荐信数量、文书篇数及适用对象仍以项目详情为准。历史匹配中的材料状态保持原样。</div><form id="materials-form" data-id="${id}"><div class="form-grid">${[...all.values()].map(m=>select(m.label,'material.'+m.id,s.materials?.[m.id]||'unknown',Object.entries(preparationName),`${m.stage} · ${m.required?'按适用条件必需':'可选'} · ${m.programs.join(' / ')}`)).join('')}</div><div class="form-actions"><button class="btn primary" type="submit">保存准备状态</button></div></form></div></section>`;}
-if(tab==='candidates'){const checks=await api('/combination',{selections:s.candidates||[]});$('#profile-content').innerHTML=`<section class="panel section"><div class="panel-head"><h2>候选清单</h2><span class="muted small">单项目匹配后，再核对申请组合</span></div>${s.candidates?.length?s.candidates.map(key=>{const [pid,rid]=key.split(':'),p=program(pid),r=p?.rounds.find(r=>r.id===rid);return p&&r?`<div class="file-row"><span class="monogram program-code" aria-hidden="true">${icon('graduation')}</span><div class="grow"><a href="#program/${pid}"><strong title="${esc(programOriginalTitle(p))}">${esc(displayName(p))}</strong></a><p class="muted small">${r.intake}入学 · 第${r.period}轮</p></div>${button('移除','candidate',`data-key="${key}" data-student="${id}"`,'sm')}</div>`:'';}).join(''):empty('还没有候选项目','从匹配结果或项目详情加入清单。')}</section><section class="panel"><div class="panel-head"><h2>组合规则检查</h2></div><div class="panel-body">${checks.length?checks.map(c=>`<div class="check ${c.state}">${icon(c.state==='pass'?'check':'alert')}<div><strong>${esc(c.label)}</strong><p class="muted">${copy(c.detail)}</p></div>${evidence(c.source)}</div>`).join(''):'<p class="muted">加入项目后自动检查并申及跨轮规则。</p>'}</div></section>`;}
-if(tab==='history'){const hs=await api('/matches?studentId='+encodeURIComponent(id));$('#profile-content').innerHTML=`<section class="panel">${hs.length?hs.map(h=>`<div class="timeline-row"><small class="muted">${fmt(h.createdAt)}</small><div><strong>${h.simulation?'模拟':'实际成绩'}匹配</strong><p>${esc(h.actor)} · 符合 ${h.counts.pass} / 附条件 ${h.counts.conditional} / 待核实 ${h.counts.unknown} / 不满足 ${h.counts.fail}</p></div><div class="flex">${button('查看快照','load-match',`data-id="${h.id}"`,'sm')}${button('与最新规则比较','compare-match',`data-id="${h.id}"`,'sm')}</div></div>`).join(''):empty('尚无匹配历史')}</section>`;}}
+if(tab==='candidates'){const checks=await api('/combination',{selections:s.candidates||[]});if(!current())return;$('#profile-content').innerHTML=`<section class="panel section"><div class="panel-head"><h2>候选清单</h2><span class="muted small">单项目匹配后，再核对申请组合</span></div>${s.candidates?.length?s.candidates.map(key=>{const [pid,rid]=key.split(':'),p=program(pid),r=p?.rounds.find(r=>r.id===rid);return p&&r?`<div class="file-row"><span class="monogram program-code" aria-hidden="true">${icon('graduation')}</span><div class="grow"><a href="#program/${pid}"><strong title="${esc(programOriginalTitle(p))}">${esc(displayName(p))}</strong></a><p class="muted small">${r.intake}入学 · 第${r.period}轮</p></div>${button('移除','candidate',`data-key="${key}" data-student="${id}"`,'sm')}</div>`:'';}).join(''):empty('还没有候选项目','从匹配结果或项目详情加入清单。')}</section><section class="panel"><div class="panel-head"><h2>组合规则检查</h2></div><div class="panel-body">${checks.length?checks.map(c=>`<div class="check ${c.state}">${icon(c.state==='pass'?'check':'alert')}<div><strong>${esc(c.label)}</strong><p class="muted">${copy(c.detail)}</p></div>${evidence(c.source)}</div>`).join(''):'<p class="muted">加入项目后自动检查并申及跨轮规则。</p>'}</div></section>`;}
+if(tab==='history'){const hs=await api('/matches?studentId='+encodeURIComponent(id)+'&page='+page);if(!current())return;$('#profile-content').innerHTML=`<section class="panel">${hs.length?hs.map(h=>`<div class="timeline-row"><small class="muted">${fmt(h.createdAt)}</small><div><strong>${h.simulation?'模拟':'实际成绩'}匹配</strong><p>${esc(h.actor)} · 符合 ${h.counts.pass} / 附条件 ${h.counts.conditional} / 待核实 ${h.counts.unknown} / 不满足 ${h.counts.fail}</p></div><div class="flex">${button('查看快照','load-match',`data-id="${h.id}"`,'sm')}${button('与最新规则比较','compare-match',`data-id="${h.id}"`,'sm')}</div></div>`).join(''):empty(page>1?'已到最后一页':'尚无匹配历史')}<div class="flex">${page>1?button('上一页','history-page','data-page="'+(page-1)+'"','sm'):''}${hs.length===30?button('下一页','history-page','data-page="'+(page+1)+'"','sm'):''}</div></section>`;}}
 function programsPage(){
  const intakes=[...new Set(data.programs.flatMap(p=>p.rounds.map(r=>r.intake)))].sort();
  $('#main').innerHTML=pageHead('学校与项目','按专业和入学期筛选，再查看学校及项目的申请要求。')+`<section class="panel"><div class="toolbar"><label class="search">${icon('search')}<input id="program-search" aria-label="搜索学校或项目" placeholder="搜索学校、项目或专业" value="${esc(programFilters.text)}"></label><div class="flex program-filter-controls">${select('专业','program-major',programFilters.major,majorOptions(data.programs))}${select('入学期','program-intake',programFilters.intake,[['','全部入学期'],...intakes])}<span class="tag" id="program-count"></span></div></div><div id="program-list"></div></section>`;
@@ -164,12 +190,27 @@ function renderProgramRows(){
  $('#program-count').textContent=`${schools.length} 所学校 · ${schools.reduce((count,s)=>count+s.offerings.length,0)} 个项目`;
  $('#program-list').innerHTML=schools.length?schools.map(s=>`<article class="school-card"><div class="school-card-title"><div class="school-emblem">${icon('school')}</div><div><h2><a href="${schoolHref(s.name)}">${esc(s.name)}</a></h2><p>${[...new Set(s.programs.map(p=>p.year))].sort().map(esc).join(' / ')} 入学 · ${s.offerings.length} 个符合条件的项目</p></div><a class="btn primary sm" href="${schoolHref(s.name)}">查看学校 ${icon('chevron')}</a></div><div class="school-card-programs">${s.offerings.slice(0,8).map(p=>`<span title="${esc(p.programs[0].catalogOffering?.englishName || programOriginalTitle(p.programs[0]))}"><strong>${esc(p.title)}</strong><small class="school-program-channels">${esc(p.entry)}</small>${renderMajors(p.programs,esc)}</span>`).join('')}${s.offerings.length>8?`<a href="${schoolHref(s.name)}">查看全部 ${s.offerings.length} 个项目 ${icon('chevron')}</a>`:''}</div><p class="school-card-foot">学历资格 · 语言与豁免 · 申请材料 · 申请轮次 · 项目特殊要求</p></article>`).join(''):empty('没有符合筛选条件的学校','可选择全部专业、全部入学期，或清空搜索。');
 }
-function schoolPage(name){
+const compareGroups=new Map();
+let scopeOnly=false;
+function schoolPage(name,keepSearch=false){
+ const filters=schoolFilters.get(name)||{};
+ const group=schoolYearPrograms(name,data.programs,{...filters,major:''});
+ const groupKey=JSON.stringify([name,group.year,group.entryGroup]);
+ const search=keepSearch?($('[data-school-project-search]')?.value||''):'';
+ selectedCompare=compareGroups.get(groupKey)||new Set();
+ compareGroups.set(groupKey,selectedCompare);
+ const allIds=new Set(group.programs.map(p=>p.id));
+ for(const id of selectedCompare)if(!allIds.has(id))selectedCompare.delete(id);
+ if(!keepSearch||!selectedCompare.size)scopeOnly=false;
  schoolController?.dispose();
  projectDrawer.close({restoreFocus:false});
- schoolOverview=createSchoolOverview(name,data.programs,{esc,icon,tag,button,evidence,showSources:showDetailedSources,documents:data.documents,catalogReferences:data.catalogReferences,selectedCompare,deferSections:true},schoolFilters.get(name)||{});
- const visible=new Set(schoolOverview.programs.map(p=>p.id));
- for(const id of selectedCompare)if(!visible.has(id))selectedCompare.delete(id);
+ const options={esc,icon,tag,button,evidence,showSources:showDetailedSources,documents:data.documents,catalogReferences:data.catalogReferences,selectedCompare,deferSections:true};
+ schoolOverview=createSchoolOverview(name,data.programs,options,filters);
+ if(scopeOnly){
+   const subset=createSchoolOverview(name,data.programs.filter(p=>selectedCompare.has(p.id)),options,{...filters,year:group.year,major:''});
+   schoolOverview={...schoolOverview,renderSection:subset.renderSection,resolveInfo:subset.resolveInfo};
+   schoolOverview.html=schoolOverview.html.replace(/下方全部内容对应当前 [^<]+/,'下方要求仅显示已选 '+selectedCompare.size+' 项。');
+ }
  $('#main').innerHTML=schoolOverview.html;
  const root=$('.school-detail');if(!root)return;
  schoolController=mountSchoolOverview(root,schoolOverview,{openProject:openSchoolProject,onEntryChange:entryGroup=>{
@@ -178,11 +219,35 @@ function schoolPage(name){
   schoolController.reveal('projects');
   $('[data-school-entry="'+entryGroup+'"]').focus({preventScroll:true});
  },onError:error=>toast(error.message)});
+ const bar=document.createElement('div');bar.className='flex wrap';bar.id='comparison-list';
+ root.querySelector('.school-overview-nav')?.after(bar);
+ const input=root.querySelector('[data-school-project-search]');
+ if(input){
+  root.addEventListener('input',event=>{if(event.target===input)updateCompareCount()});
+  if(search){input.value=search;input.dispatchEvent(new Event('input',{bubbles:true}));}
+ }
+ updateCompareCount();
  const section=location.hash.split('/')[2];if(section)schoolController.reveal(section);
 }
 const projectDrawer=createProjectDrawer({esc,icon,hasModal:()=>Boolean($('.modal')),render:p=>renderProjectDetail(p,{esc,icon,tag,button,evidence,showSources:showDetailedSources,allPrograms:data.programs,catalogReferences:data.catalogReferences,documents:data.documents,programLabel:p=>schoolOverview?.labels.get(p.id)||programRequirementName(p),programTitle:p=>schoolOverview?.titles.get(p.id)||displayTitle(p)})});
 function openSchoolProject(id,trigger){const p=program(id);if(p)projectDrawer.open(p,schoolOverview?.titles.get(p.id)||displayTitle(p),trigger);}
-function updateCompareCount(){$$('[data-compare-count]').forEach(el=>el.textContent=selectedCompare.size);}
+function updateCompareCount(){
+ $$('[data-compare-count]').forEach(el=>el.textContent=selectedCompare.size);
+ const bar=$('#comparison-list');
+ if(!bar)return;
+ const visible=new Set($$('[data-compare]').filter(el=>!el.closest('[hidden]')).map(el=>el.dataset.compare));
+ const hidden=[...selectedCompare].filter(id=>!visible.has(id)).length;
+ bar.innerHTML=selectedCompare.size?
+  [...selectedCompare].map(id=>button(esc(program(id)?.code||programRequirementName(program(id))||id)+' ×','remove-compare','data-id="'+esc(id)+'"','ghost sm')).join('')+
+  (hidden?'筛选外 '+hidden+' 项':'')+
+  button(scopeOnly?'恢复全部要求':'仅看已选要求','scope-compare','','sm')+
+  (!($('[data-act="compare-programs"]'))?button('比较所选项目','compare-programs','','sm'):''):'';
+ if(scopeOnly&&$('[data-school-project-count]'))$('[data-school-project-count]').textContent='下方要求仅显示已选 '+selectedCompare.size+' 项';
+}
+function compareChanged(){
+ if(scopeOnly){schoolPage($('.school-detail').dataset.schoolName,true);return;}
+ $$('[data-compare]').forEach(el=>el.checked=selectedCompare.has(el.dataset.compare));updateCompareCount();
+}
 function requirementsRows(rows){return rows.map(r=>`<div class="requirement"><div class="between"><h3>${esc(r.topic)}</h3><span>${tag(r.stage)} ${evidence({sourceId:'aohb27',page:r.page,quote:r.evidence,ruleId:r.id})}</span></div><p>${copy(r.detail)}</p>${r.nature==='建议'?badge('建议，不作硬性排除','conditional'):''}</div>`).join('');}
 function projectPage(id){const p=program(id);if(!p){$('#main').innerHTML=empty('项目不存在');return;}$('#main').innerHTML=renderProjectDetail(p,{esc,icon,tag,button,evidence,requirementsRows,showSources:showDetailedSources,allPrograms:data.programs,catalogReferences:data.catalogReferences,documents:data.documents});const section=location.hash.split('/')[2];if(section)setTimeout(()=>$('#detail-'+section)?.scrollIntoView({block:'start'}),30);}
 
@@ -294,30 +359,49 @@ function authPage(setup=false,join=false){
 async function route(){
  if(!data)return;
  schoolController?.dispose();schoolController=null;schoolOverview=null;projectDrawer.close({restoreFocus:false});
- const epoch=++routeEpoch;
+ const epoch=++routeEpoch;profileRequest++;match=null;
  shell();$('#main').innerHTML='<div class="loading">正在加载…</div>';
  const [key='students',id]=location.hash.slice(1).split('/');
  try{
   const scope=routeCatalog();
-  if(!hasCatalog(scope)&&!await refreshData(scope,()=>epoch===routeEpoch))return;
-  if(key==='students'||!key)dashboard();else if(key==='student')await profile(id);else if(key==='programs')programsPage();
+  if(!hasCatalog(scope)){
+   const current=()=>epoch===routeEpoch;
+   if(!(scope.view==='school'&&await restoreSchool(scope,current))&&!await refreshData(scope,current))return;
+   if(!current())return;
+  }
+  if(key==='students'||!key)dashboard();else if(key==='student'){
+    await profile(id);
+    if(nextMatchId===id&&epoch===routeEpoch){nextMatchId='';await runMatch(id);}
+  }else if(key==='programs')programsPage();
   else if(key==='school')schoolPage(decodeURIComponent(id||''));else if(key==='program')projectPage(id);else if(key==='ask')askPage();
   else if(key==='library'){libraryPage();syncDocumentStates().catch(()=>{});}else if(key==='history')await historyPage();else if(key==='settings')await settingsPage();else dashboard();
  }catch(e){if(epoch===routeEpoch)$('#main').innerHTML=empty('页面暂时无法加载',e.message);}
 }
 
-async function runMatch(id,simulation=false){match=await api('/match',{studentId:id,simulation});resultFilter='all';await refreshData();$$('[data-act="profile-tab"]').forEach(b=>b.classList.toggle('active',b.dataset.tab==='results'));renderMatches();toast(simulation?'模拟结果已保存':'匹配完成，已保留本次快照');}
+async function runMatch(id,simulation=false,snapshotId=''){
+ if(!currentProfile(id))return;
+ const current=profileGuard(id);
+ const next=snapshotId?await api('/matches/'+encodeURIComponent(snapshotId)):await api('/match',{studentId:id,simulation});
+ if(!current())return;
+ if(next.student?.id!==id)throw new Error('匹配归属不一致，请重新打开学生档案');
+ match=next; resultFilter='all';
+ $$('[data-act="profile-tab"]').forEach(b=>b.classList.toggle('active',b.dataset.tab==='results'));
+ renderMatches();
+ if(!snapshotId)toast(simulation?'模拟结果已保存':'匹配完成，已保留本次快照');
+}
 function download(filename,content,type='application/json'){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function diffValues(a,b,path=''){const rows=[];if(JSON.stringify(a)===JSON.stringify(b))return rows;if(a&&b&&typeof a==='object'&&typeof b==='object'){for(const k of new Set([...Object.keys(a),...Object.keys(b)]))rows.push(...diffValues(a[k],b[k],path?path+'.'+k:k));}else rows.push({path,before:a,after:b});return rows;}
 function diffTable(rows){return `<div class="table-wrap"><table><thead><tr><th>字段</th><th>修改前</th><th>修改后</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.path)}</td><td style="overflow-wrap:anywhere;max-width:340px">${esc(typeof r.before==='object'?JSON.stringify(r.before):r.before??'未设置')}</td><td style="overflow-wrap:anywhere;max-width:340px">${esc(typeof r.after==='object'?JSON.stringify(r.after):r.after??'未设置')}</td></tr>`).join('')}</tbody></table></div>`;}
 
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act;try{
 if(act==='close')return closeModal();
-if(act==='clear-compare'){selectedCompare.clear();$$('[data-compare]').forEach(el=>el.checked=false);updateCompareCount();return;}
+if(act==='clear-compare'){selectedCompare.clear();return compareChanged();}
+if(act==='remove-compare'){selectedCompare.delete(b.dataset.id);return compareChanged();}
+if(act==='scope-compare'){scopeOnly=!scopeOnly;return schoolPage($('.school-detail').dataset.schoolName,true);}
 if (act === 'logout') {
   if (usesTyai()) { await logoutTyai(); return; }
   await api('/auth/logout', {});
-  data = null; auth = null; csrf = '';
+  recentSchools.clear();compareGroups.clear();profileRequest++;match=null;data = null; auth = null; csrf = '';
   return authPage();
 }
 if(act==='join-view')return authPage(false,true);if(act==='login-view')return authPage();
@@ -330,20 +414,35 @@ if(act==='student-step'){$$('[data-step-panel]').forEach(x=>x.classList.toggle('
 if(act==='add-exam'){studentDraft=gatherStudent();studentDraft.exams.push({id:crypto.randomUUID(),exam:'TOEFL iBT',status:'actual'});$('#exam-blocks').innerHTML=examBlocks(studentDraft.exams);return;}
 if(act==='remove-exam'){studentDraft=gatherStudent();studentDraft.exams.splice(Number(b.dataset.index),1);$('#exam-blocks').innerHTML=examBlocks(studentDraft.exams);return;}
 if(act==='parse-student'){const current=gatherStudent(),r=await api('/student-text',{text:$('[name="studentText"]').value});studentForm({...current,...r.fields,qualifications:r.fields.qualification?[...studentQualifications(current).filter(q=>q.name!==r.fields.qualification),...studentQualifications(r.fields)]:current.qualifications,exams:[...(current.exams||[]),...(r.fields.exams||[])]});$('#parse-notes').innerHTML=`<div class="note warning" style="margin-top:15px">${r.notes.map(esc).join('<br>')}</div>`;$('.modal details').open=true;toast('已整理，请核对表单后保存');return;}
+if(['simulate','export-match','result-filter','handoff','toggle-result'].includes(act)&&!validMatch())return toast('学生已切换，请重新打开匹配结果');
+if(act==='history-page')return await profileTab('history',Number(b.dataset.page));
+if(act==='handoff'){
+ const i=Number(b.dataset.index),v=handoff(match,i);
+ if(!v)return toast('请重新打开匹配结果');
+ const link='/s-profile/#sgu-handoff/'+encodeURIComponent(match.id)+'/'+i;
+ showModal('选校交接摘要',`<div class="note">仅生成出愿跟进草稿，接收时需核对学生与服务。</div><pre style="white-space:pre-wrap" id="handoff-text">${esc(v.body)}</pre><div class="flex">${button('复制摘要','copy-brief','','sm')}${usesTyai()?'<a class="btn sm" href="'+link+'" target="_blank" rel="noopener">在 S-Profile 核对</a>':''}</div>`);return;
+}
+if(act==='copy-brief'){await navigator.clipboard.writeText($('#handoff-text').textContent);return toast('交接摘要已复制');}
 if(act==='match'||act==='simulate'){b.disabled=true;await runMatch(b.dataset.id,act==='simulate');return;}
 if(act==='profile-tab')return await profileTab(b.dataset.tab);
 if(act==='result-filter'){resultFilter=b.dataset.filter;return renderMatches();}
 if(act==='toggle-result'){const el=$('#result-'+b.dataset.index);el.classList.toggle('hidden');b.setAttribute('aria-expanded',String(!el.classList.contains('hidden')));return;}
-if(act==='candidate'){const s=structuredClone(student(b.dataset.student)),key=b.dataset.key;s.candidates||=[];s.candidates=s.candidates.includes(key)?s.candidates.filter(k=>k!==key):[...s.candidates,key];await api('/students',{student:s,expectedRevision:s.revision});await refreshData();if($('[data-act="profile-tab"].active')?.dataset.tab==='candidates')await profileTab('candidates');else if(match)renderMatches();toast('候选清单已更新');return;}
-if(act==='load-match'){match=await api('/matches/'+b.dataset.id);resultFilter='all';$$('[data-act="profile-tab"]').forEach(x=>x.classList.toggle('active',x.dataset.tab==='results'));return renderMatches();}
-if(act==='compare-match'){const old=await api('/matches/'+b.dataset.id),latest=await api('/match',{studentId:old.student.id,simulation:old.simulation});const rows=latest.results.map(r=>{const o=old.results.find(x=>x.programId===r.programId&&x.roundId===r.roundId);return {path:`${r.programId} ${r.intake} 第${r.round}轮`,before:o?`${stateName[o.state]} / 规则v${o.version}`:'无历史结果',after:`${stateName[r.state]} / 规则v${r.version}`};});showModal('历史与最新结果对比',`<div class="note section">历史：${fmt(old.createdAt)}，学生v${old.student.revision}；最新：学生v${latest.student.revision}。两份快照均已保留。</div>${diffTable(rows)}`,true);return;}
+if(act==='candidate'){if(!currentProfile(b.dataset.student))return;
+const current=profileGuard(b.dataset.student);
+const s=structuredClone(student(b.dataset.student)),key=b.dataset.key;s.candidates||=[];s.candidates=s.candidates.includes(key)?s.candidates.filter(k=>k!==key):[...s.candidates,key];await api('/students',{student:s,expectedRevision:s.revision});if(!current()||!await refreshData({view:'full'},current)||!current())return;if($('[data-act="profile-tab"].active')?.dataset.tab==='candidates')await profileTab('candidates');else if(match)renderMatches();toast('候选清单已更新');return;}
+if(act==='load-match')return await runMatch($('#profile-content')?.dataset.student,false,b.dataset.id);
+if(act==='compare-match'){const id=$('#profile-content')?.dataset.student,current=profileGuard(id);
+const old=await api('/matches/'+b.dataset.id);
+if(!current()||old.student?.id!==id)return;
+const latest=await api('/match',{studentId:id,simulation:old.simulation});
+if(!current()||latest.student?.id!==id)return;const rows=latest.results.map(r=>{const o=old.results.find(x=>x.programId===r.programId&&x.roundId===r.roundId);return {path:`${r.programId} ${r.intake} 第${r.round}轮`,before:o?`${stateName[o.state]} / 规则v${o.version}`:'无历史结果',after:`${stateName[r.state]} / 规则v${r.version}`};});showModal('历史与最新结果对比',`<div class="note section">历史：${fmt(old.createdAt)}，学生v${old.student.revision}；最新：学生v${latest.student.revision}。两份快照均已保留。</div>${diffTable(rows)}`,true);return;}
 if(act==='export-match')return download(`${match.student.name}_选校匹配.json`,JSON.stringify(match,null,2));
 if(act==='toggle-sources'){showDetailedSources=!showDetailedSources;document.body.classList.toggle('show-detailed-sources',showDetailedSources);$$('[data-act=toggle-sources]').forEach(toggle=>toggle.setAttribute('aria-checked',String(showDetailedSources)));return;}
 if(act==='evidence'){const s=JSON.parse(b.dataset.source),doc=data.documents.find(x=>x.id===s.sourceId),url=documentUrl(s.sourceId);showModal('原文依据',`<p class="muted">${esc(doc?.name||s.sourceId||'来源待核实')} · 第 ${esc(s.page)} 页 · ${esc(s.ruleId||'')}</p>${s.quote?`<blockquote class="source-quote">${esc(s.quote)}</blockquote>`:'<p style="margin:20px 0">请打开原文件核对该页完整条款和上下文。</p>'}<a class="btn primary" href="${url}#page=${parseInt(s.page)||1}" target="_blank" rel="noopener">打开原文 ${icon('eye')}</a>`);return;}
 if(act==='ask-preset'){queryDraft={text:b.dataset.question};queryResult=null;if(location.hash!=='#ask')location.hash='#ask';else askPage();setTimeout(()=>$('#ask-form')?.requestSubmit(),80);return;}
 if(act==='clarify'){queryDraft.clarification=null;if(b.dataset.choice==='academic')queryDraft.academic='not-required';renderQueryConditions();return await showQuery({query:queryDraft});}
 if(act==='select-student'){showModal('选择学生',`<div class="stack">${data.students.map(s=>`<div class="between"><div><strong>${esc(s.name)}</strong><p class="muted small">${esc(s.curriculum)} · ${esc(s.intake)}</p></div>${button('打开并匹配','open-and-match',`data-id="${s.id}"`,'sm')}</div>`).join('')||empty('请先新建学生档案')}</div>`);return;}
-if(act==='open-and-match'){const id=b.dataset.id;closeModal();location.hash='#student/'+id;setTimeout(()=>runMatch(id).catch(e=>toast(e.message)),120);return;}
+if(act==='open-and-match'){const id=b.dataset.id;closeModal();if(currentProfile(id))return await runMatch(id);nextMatchId=id;location.hash='#student/'+id;return;}
 if(act==='edit-program')return editor(program(b.dataset.id));
 if(act==='new-project'){showModal('新增项目',`<div class="note section">选择接近的项目作为起点，复制后需按新项目招生原文逐项核对并保存。复制不会自动生效。</div>${select('参考项目','copy-template',data.programs[0].id,data.programs.map(p=>[p.id,p.school+' · '+displayTitle(p)+' · '+p.year]))}<div style="margin-top:20px">${button('建立待核对副本','copy-project','','primary')}</div>`);return;}
 if(act==='copy-project')return editor(program($('[name="copy-template"]').value),true);
@@ -386,7 +485,7 @@ if(form.getAttribute('id')==='upload-form'){const file=$('#upload-file').files[0
 document.addEventListener('input',e=>{if(e.target.matches('[name="document-school"],[name="document-year"]'))updateDocumentTargets();if(e.target.matches('[data-qualification-search]')){const section=e.target.closest('.detail-section'),term=e.target.value.trim().toLowerCase();let visible=0;section.querySelectorAll('[data-qualification]').forEach(row=>{row.hidden=!row.dataset.qualificationLabel.includes(term);if(!row.hidden)visible++;});section.querySelectorAll('[data-qualification-group]').forEach(group=>{group.hidden=![...group.querySelectorAll('[data-qualification]')].some(row=>!row.hidden);});section.querySelector('.qualification-empty').classList.toggle('hidden',visible>0);}
 if(e.target.id==='student-search')renderStudentRows();if(e.target.id==='program-search')renderProgramRows();const form=e.target.closest('#student-form,#program-form');if(form)form.dataset.dirty='true';});
 document.addEventListener('change',e=>{if(e.target.name==='document-mode')updateDocumentTargets();if(e.target.matches('[data-school-year],[data-school-major]')){const name=decodeURIComponent(location.hash.slice(1).split('/')[1]),key=e.target.matches('[data-school-major]')?'major':'year';schoolFilters.set(name,{...(schoolFilters.get(name)||{}),[key]:e.target.value});schoolPage(name);$('[data-school-'+key+']')?.focus({preventScroll:true});return;}
-if(['program-intake','program-major'].includes(e.target.name))renderProgramRows();if(e.target.dataset.compare){e.target.checked?selectedCompare.add(e.target.dataset.compare):selectedCompare.delete(e.target.dataset.compare);updateCompareCount();}const form=e.target.closest('#student-form,#program-form');if(form)form.dataset.dirty='true';});
+if(['program-intake','program-major'].includes(e.target.name))renderProgramRows();if(e.target.dataset.compare){e.target.checked?selectedCompare.add(e.target.dataset.compare):selectedCompare.delete(e.target.dataset.compare);compareChanged();}const form=e.target.closest('#student-form,#program-form');if(form)form.dataset.dirty='true';});
 document.addEventListener('keydown',e=>{const modal=$('.modal')||projectDrawer.element;if(!modal)return;if(e.key==='Escape'){$('.modal')?closeModal():projectDrawer.close();e.preventDefault();}if(e.key==='Tab'){const focusable=[...modal.querySelectorAll('button,input,select,textarea,a[href],summary,[tabindex="0"]')].filter(x=>!x.disabled&&x.offsetParent!==null),first=focusable[0],last=focusable.at(-1);if(!first)return;if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
 window.addEventListener('hashchange',route);
 setInterval(()=>syncDocumentStates().catch(()=>{}),3000);
