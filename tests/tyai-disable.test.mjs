@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+test('TYAI disables only the bound SGU user, revoking old sessions and blocking new ones',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sgu-disabled-'));
+  process.env.DATA_DIR=dir;
+  process.env.DATABASE_URL='';
+  const {db,newSession,sessionUser,saveStudent,getStudent}=await import('../lib/store.mjs');
+  t.after(async()=>{await db.close();await rm(dir,{recursive:true,force:true});});
+  const {manageTyai,tyaiUser}=await import('../lib/tyai-users.mjs');
+  const claim={kind:'provision',sub:'test',role:'member',login:'employee',name:'旧员工'};
+  const {id}=await manageTyai(claim);
+  const other=await manageTyai({...claim,sub:'other',login:'other'});
+  const oldSession=await newSession(id), otherSession=await newSession(other.id);
+  await saveStudent({id:'s1',name:'学生'},claim.login);
+  const actor={...claim,kind:'user',local:id,sid:'s'};
+  assert.equal((await tyaiUser(actor)).id,id);
+  await assert.rejects(manageTyai({...claim,phase:'disable'}),{status:403});
+  await assert.rejects(manageTyai({...actor,phase:'disable'}),{status:403});
+  assert.equal((await sessionUser(oldSession.token)).id,id);
+  for(let i=0;i<2;i++)assert.deepEqual(await manageTyai({...claim,local:id,phase:'disable'}),{id,disabled:true});
+  assert.ok(!await sessionUser(oldSession.token));
+  await assert.rejects(newSession(id),{status:401});
+  await assert.rejects(tyaiUser(actor),{status:403});
+  await assert.rejects(manageTyai({...claim,local:id,phase:'apply'}),{status:409});
+  assert.equal((await sessionUser(otherSession.token)).id,other.id);
+  const {accounts}=await manageTyai({kind:'directory'});
+  assert.equal(accounts.find(u=>u.id===id).active,false);
+  assert.equal(accounts.find(u=>u.id===other.id).active,true);
+  assert.equal((await getStudent('s1')).name,'学生');
+});
