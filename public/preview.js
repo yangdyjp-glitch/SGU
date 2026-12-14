@@ -7,6 +7,7 @@ export function clearPreview() {
 
 export function mountDensity(root, account) {
   clearPreview()
+  if(!root){document.documentElement.dataset.tyDensity='46';return}
   const key = 'tyai:sgu:density:' + account
   const choices = [[38, '紧凑'], [46, '标准'], [54, '舒展']]
   root.innerHTML = '<span>密度</span>' + choices.map(([height, label]) =>

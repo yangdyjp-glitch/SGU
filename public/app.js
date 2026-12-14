@@ -166,11 +166,11 @@ function shell(){const r=location.hash.slice(1).split('/')[0]||'students';const 
        <span class="ty-account__meta" title="${esc(accountMeta)}">${esc(accountMeta)}</span></span>
      </div>
      <div class="ty-account__tools" role="group" aria-label="账号操作">
-       ${usesTyai()?'<a class="ty-account__action" href="/" aria-label="返回 TYAI 工作台" title="返回 TYAI 工作台"><span class="ty-account__icon" data-icon="home" aria-hidden="true"></span>工作台</a>':''}
+       ${usesTyai()?'<a class="ty-account__action" href="/?view=workspace" aria-label="返回 TYAI 工作台" title="返回 TYAI 工作台"><span class="ty-account__icon" data-icon="home" aria-hidden="true"></span>工作台</a>':''}
        <button type="button" class="ty-account__action" data-action="logout" data-act="logout" aria-label="退出登录" title="退出登录"><span class="ty-account__icon" data-icon="logout" aria-hidden="true"></span>退出</button>
      </div>
    </section>
- </aside><div class="workspace"><header class="topbar ty-topbar"><div class="breadcrumbs ty-crumb">${icon('school')}<span>集团工作台</span>${icon('chevron')}<span>SGU</span>${icon('chevron')}${schoolName?`<a href="#programs">学校与项目</a>${icon('chevron')}<strong>${esc(schoolName)}</strong>`:`<strong>${esc(current)}</strong>`}</div><div class="ty-density" role="group" aria-label="列表密度"></div><span class="ty-day">${new Date().toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}</span></header><div id="update-banner"></div><main id="main" class="main" tabindex="-1"></main></div></div>`;
+ </aside><div class="workspace"><header class="topbar ty-topbar"><div class="breadcrumbs ty-crumb">${icon('school')}<span>集团工作台</span>${icon('chevron')}<tyai-module>SGU</tyai-module>${icon('chevron')}${schoolName?`<a href="#programs">学校与项目</a>${icon('chevron')}<strong>${esc(schoolName)}</strong>`:`<strong>${esc(current)}</strong>`}</div>${auth.role==='admin'?'<div class="ty-density" role="group" aria-label="列表密度"></div>':''}<span class="ty-day">${new Date().toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}</span></header><div id="update-banner"></div><main id="main" class="main" tabindex="-1"></main></div></div>`;
  mountDensity($('.ty-density'),auth.id);
 }
 function pageHead(title,subtitle,actions='',count='',countId=''){
