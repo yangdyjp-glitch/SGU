@@ -172,7 +172,7 @@ export function createSchoolOverview(name, allPrograms, ui, filters = {}) {
       </div>
       <div class="school-controls project-filters">
         ${listed.length?`<label class="search">${icon('search')}<input data-school-project-search aria-label="搜索本校项目" placeholder="搜索项目、专业或申请类型"></label>`:''}
-        <label>专业<select data-school-major>${majorChoices.map(([value,label])=>`<option value="${esc(value)}" ${value===major?'selected':''}>${esc(label)}</option>`).join('')}</select></label><label>入学年份<select data-school-year>${years.map(value => `<option value="${value}" ${value === year ? 'selected' : ''}>${value} 年</option>`).join('')}</select></label>
+        <label>专业<select data-school-major data-filter-menu="专业">${majorChoices.map(([value,label])=>`<option value="${esc(value)}" ${value===major?'selected':''}>${esc(label)}</option>`).join('')}</select></label><label>入学年份<select data-school-year data-filter-menu="入学年份">${years.map(value => `<option value="${value}" ${value === year ? 'selected' : ''}>${value} 年</option>`).join('')}</select></label>
         ${listed.some(majorsAreInferred)?'<span class="major-key">标有“待核对”的专业根据已有项目名称／方向归类</span>':''}
       </div>
     </section>
