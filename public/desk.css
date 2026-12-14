@@ -67,6 +67,26 @@
 .auth-page .auth-form p { margin-bottom:20px; }
 .auth-page .auth-form :is(input,button) { font-family:var(--desk-ui); }
 :is(.main,#modal-root,.auth-page) :is(button,a):focus-visible { outline:2px solid var(--desk-pine); outline-offset:2px; }
+/* Keep the school navigation directly below the sticky workspace bar. */
+@media (min-width: 981px) {
+  .sgu .workspace { --desk-bar-height: 48px; }
+  .sgu .workspace .topbar.ty-topbar { height:var(--desk-bar-height); min-height:var(--desk-bar-height); }
+  .sgu .workspace #main { padding-top:12px; }
+  .sgu .pagehead.desk-head { min-height:44px; margin-bottom:10px; row-gap:6px; }
+  .main .stats { padding-block:10px; margin-bottom:10px; }
+  .main :is(.workspace-columns,.grid2) > section > .panel-head,
+  .main .workspace-columns .panel-head { padding-block:9px; }
+  .main .catalog-workspace .toolbar, .main .student-filters, .main .profile-tabs { padding-block:7px; }
+  .main .profile-hero, .main .profile-grid { padding-block:12px; }
+  .main .project-detail > .hierarchy-breadcrumb { margin-bottom:8px; }
+  .main .project-heading-panel .program-title { padding-block:12px; }
+  .sgu .workspace .school-detail > .school-heading { margin-bottom:10px; }
+  .sgu .school-detail .school-title { min-height:44px; margin-bottom:8px; }
+  .sgu .school-heading .project-filters { padding-block:7px; }
+  .sgu .school-detail .school-overview-nav { top:var(--desk-bar-height); margin-bottom:10px; }
+  .sgu .school-detail .school-entry-bar { min-height:44px; padding-block:5px; }
+  .sgu .school-detail > :is(.detail-section,.school-projects) { scroll-margin-top:calc(var(--desk-bar-height) + 96px); }
+}
 @media(min-width:1150px) {
   .main .profile-summary { display:grid; grid-template-columns:minmax(205px,1.3fr) 4fr; align-items:center; }
   .main .profile-grid { border-top:none; border-left:1px solid var(--desk-line); }
