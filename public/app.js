@@ -160,7 +160,7 @@ function shell(){const r=location.hash.slice(1).split('/')[0]||'students';const 
  $('#app').innerHTML=`<div class="shell"><aside class="sidebar">
    <div class="ty-group-brand"><img src="${sguPath('/ui/brand.svg')}" alt="途洋集团"></div>
    <a href="#students" class="ty-badge"><div><strong>SGU</strong><span>项目选校</span></div><img src="${sguPath('/ui/module.webp')}" alt=""></a>
-   <div class="nav-title">顾问工作空间</div><nav class="nav" aria-label="主导航">${menu.map(([id,ic,name])=>`<a href="#${id}" class="${active===id?'active':''}" ${active===id?'aria-current="page"':''} title="${name}">${icon(ic)}<span>${name}</span></a>`).join('')}</nav>
+   <div class="nav-title">业务导航</div><nav class="nav" aria-label="主导航">${menu.map(([id,ic,name])=>`<a href="#${id}" class="${active===id?'active':''}" ${active===id?'aria-current="page"':''} title="${name}">${icon(ic)}<span>${name}</span></a>`).join('')}</nav>
    <div class="ty-management"><p class="ty-nav-heading">管理</p><a class="ty-settings" href="#settings" ${active==='settings'?'aria-current="page"':''}>${icon('settings')}<span>团队设置</span></a></div>
    <section class="ty-account" aria-label="当前账号">
      <div class="ty-account__identity">
@@ -170,6 +170,7 @@ function shell(){const r=location.hash.slice(1).split('/')[0]||'students';const 
      </div>
      <div class="ty-account__tools" role="group" aria-label="账号操作">
        ${usesTyai()?'<a class="ty-account__action" href="/?view=workspace" aria-label="返回 TYAI 工作台" title="返回 TYAI 工作台"><span class="ty-account__icon" data-icon="home" aria-hidden="true"></span>工作台</a>':''}
+       ${usesTyai()?'<a class="ty-account__action" href="/account" aria-label="个人账号" title="个人账号"><span class="ty-account__icon" data-icon="user" aria-hidden="true"></span>账号</a>':''}
        <button type="button" class="ty-account__action" data-action="logout" data-act="logout" aria-label="退出登录" title="退出登录"><span class="ty-account__icon" data-icon="logout" aria-hidden="true"></span>退出</button>
      </div>
    </section>
