@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { readTyai, oldEntry } from './lib/tyai-assertion.mjs';
+import { readTyai, oldEntry, TyaiClockError } from './lib/tyai-assertion.mjs';
 import { manageTyai, tyaiUser } from './lib/tyai-users.mjs';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
@@ -63,6 +63,9 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self' 'sha256-${startupHash}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
  try{
   const url=new URL(req.url,'http://localhost');const path=decodeURIComponent(url.pathname);
+  if(req.method==='GET'&&path==='/healthz'&&req.headers['x-tyai-identity']==null){
+   return send(res,200,{status:'ok'},{'Cache-Control':'no-store','X-TYAI-Clock-Ms':String(Date.now())});
+  }
   const portal=readTyai(req.headers['x-tyai-identity'],'sgu',req.method,req.url);
   if(path==='/api/tyai/identities')return send(res,200,await manageTyai(portal));
   if(portal&&portal.kind!=='user')fail('请求用途无效',403);
@@ -191,7 +194,11 @@ const server=http.createServer(async(req,res)=>{
   if(path.startsWith('/sources/')){if(!user)fail('请先登录',401);return await publicFile(req,res,path);}
   if(path.startsWith('/uploads/')){if(!user)fail('请先登录',401);const doc=await getDocument(path.split('/')[2]);if(!doc||doc.builtin)fail('文件不存在',404);const content=await loadFile(doc.storageName);res.writeHead(200,{'Content-Type':mime[extname(doc.filename).toLowerCase()]||'application/octet-stream','Cache-Control':'no-store'});return res.end(content);}
   fail('页面不存在',404);
- }catch(e){send(res,e.status||(e.code==='ENOENT'?404:500),{error:e.status?e.message:e.code==='ENOENT'?'文件不存在':'服务处理失败，请检查服务器日志',current:e.current});if(!e.status&&e.code!=='ENOENT')console.error(e);}
+ }catch(e){
+  if(e instanceof TyaiClockError)res.setHeader('X-TYAI-Assertion-Rejected-At',String(Date.now()));
+  send(res,e.status||(e.code==='ENOENT'?404:500),{error:e.status?e.message:e.code==='ENOENT'?'文件不存在':'服务处理失败，请检查服务器日志',current:e.current});
+  if(!e.status&&e.code!=='ENOENT')console.error(e);
+ }
 });
 let catalogPreparation = '';
 if (db.kind === 'postgres') {
