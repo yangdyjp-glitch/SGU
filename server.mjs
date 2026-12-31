@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { readTyai, oldEntry, TyaiClockError } from './lib/tyai-assertion.mjs';
-import { manageTyai, tyaiUser } from './lib/tyai-users.mjs';
+import { manageTyai, renameMember, tyaiUser } from './lib/tyai-users.mjs';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -113,7 +113,8 @@ const server=http.createServer(async(req,res)=>{
     if(path.endsWith('/check'))return send(res,200,await checkOpenAIConnection());
     const status=await saveOpenAIConfig(body);await event('settings','文档自动整理',actor,{action:'更新OpenAI连接配置',model:status.model});await documentWorkflow.resumePending({includeLegacy:true});return send(res,200,status);
    }
-   if(path==='/api/team'&&req.method==='GET')return send(res,200,{users:(await db.prepare('SELECT id,login,role FROM users').all()),invite:portal?null:(await db.prepare("SELECT value FROM meta WHERE key='invite'").get()).value});
+   if(path==='/api/team'&&req.method==='GET')return send(res,200,{users:(await db.prepare(portal && user.role==='admin' ? 'SELECT id,name,login,role FROM users':'SELECT id,login,role FROM users').all()),invite:portal?null:(await db.prepare("SELECT value FROM meta WHERE key='invite'").get()).value});
+   if(path==='/api/team/display-name'&&req.method==='POST'&&portal)return send(res,200,await renameMember(user,body));
    if(path==='/api/students'&&req.method==='POST'){
     const s=body.student;if(!s||typeof s.name!=='string'||!s.name.trim()||s.name.length>80)fail('请填写学生姓名');if(s.birthDate&&!validDate(s.birthDate)||s.graduationDate&&!validDate(s.graduationDate))fail('学生日期格式无效');
     if(s.intake&&!/^20\d{2}-(04|09)$/.test(s.intake))fail('入学期格式无效');if(s.exams&&!Array.isArray(s.exams)||s.exams?.length>30)fail('成绩列表无效');

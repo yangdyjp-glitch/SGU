@@ -10,7 +10,7 @@ test('TYAI disables only the bound SGU user, revoking old sessions and blocking 
   process.env.DATABASE_URL='';
   const {db,newSession,sessionUser,saveStudent,getStudent}=await import('../lib/store.mjs');
   t.after(async()=>{await db.close();await rm(dir,{recursive:true,force:true});});
-  const {manageTyai,tyaiUser}=await import('../lib/tyai-users.mjs');
+  const {manageTyai,tyaiUser,renameMember}=await import('../lib/tyai-users.mjs');
   const claim={kind:'provision',sub:'test',role:'member',login:'employee',name:'旧员工'};
   const {id}=await manageTyai(claim);
   const other=await manageTyai({...claim,sub:'other',login:'other'});
@@ -18,6 +18,15 @@ test('TYAI disables only the bound SGU user, revoking old sessions and blocking 
   await saveStudent({id:'s1',name:'学生'},claim.login);
   const actor={...claim,kind:'user',local:id,sid:'s'};
   assert.equal((await tyaiUser(actor)).id,id);
+  const edit={id,previous:claim.name,name:'本地名称'}, admin={login:'admin',role:'admin'};
+  await assert.rejects(renameMember(await tyaiUser(actor),edit),{status:403});
+  await assert.rejects(renameMember(admin,{...edit,role:'admin'}),{status:422});
+  await renameMember(admin,edit);
+  await assert.rejects(renameMember(admin,edit),{status:409});
+  await manageTyai({...claim,local:id,phase:'apply'});
+  const renamed=await db.prepare('SELECT name,login FROM users WHERE id=?').get(id);
+  assert.equal(renamed.login,claim.login);
+  assert.equal(renamed.name,edit.name);
   await assert.rejects(manageTyai({...claim,phase:'disable'}),{status:403});
   await assert.rejects(manageTyai({...actor,phase:'disable'}),{status:403});
   assert.equal((await sessionUser(oldSession.token)).id,id);
